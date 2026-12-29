@@ -79,6 +79,33 @@ BOMB = {
     "event": pl.String,
     "player_id": pl.String,
     "site": pl.String,
+    "x": pl.Float32,
+    "y": pl.Float32,
+    "z": pl.Float32,
+}
+# Recorrido de cada granada en el aire, del lanzamiento a la detonación.
+TRAJECTORIES = {
+    "round": pl.Int32,
+    "grenade": pl.Int32,  # número de granada dentro de la partida
+    "tick": pl.Int32,
+    "player_id": pl.String,
+    "side": pl.String,
+    "type": pl.String,  # como en THROWS
+    "x": pl.Float32,
+    "y": pl.Float32,
+    "z": pl.Float32,
+}
+# Dónde y cuánto actúa cada granada. HE y flash son instantáneas; los señuelos no tienen efecto.
+EFFECTS = {
+    "round": pl.Int32,
+    "tick": pl.Int32,
+    "end_tick": pl.Int32,
+    "player_id": pl.String,
+    "side": pl.String,
+    "type": pl.String,
+    "x": pl.Float32,
+    "y": pl.Float32,
+    "z": pl.Float32,
 }
 POSITIONS = {
     "round": pl.Int32,
@@ -117,7 +144,9 @@ class ParsedMatch:
     blinds: pl.DataFrame
     throws: pl.DataFrame
     bomb: pl.DataFrame
+    effects: pl.DataFrame
     positions: pl.DataFrame
+    trajectories: pl.DataFrame
 
     @property
     def score(self) -> dict[str, int]:

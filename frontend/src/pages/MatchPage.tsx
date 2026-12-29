@@ -6,6 +6,7 @@ import { localInputValue, mapName, RESULT, score, shortDate, shortTime } from ".
 import { useLoad } from "../hooks";
 import { Duels } from "./Duels";
 import { MapView } from "./MapView";
+import { Rounds } from "./Rounds";
 import { Summary } from "./Summary";
 import { Utility } from "./Utility";
 
@@ -18,6 +19,7 @@ const DATE_NOTE = {
 const TABS = [
   ["", "Resumen"],
   ["duelos", "Duelos"],
+  ["rondas", "Rondas"],
   ["mapa", "Mapa"],
   ["granadas", "Granadas"],
 ] as const;
@@ -25,11 +27,13 @@ const TABS = [
 interface Props {
   id: number;
   tab: string | undefined;
+  /** Lo que va detrás de la pestaña en la dirección: la ronda abierta. */
+  item: string | undefined;
   me: string | null;
   onChanged: () => void;
 }
 
-export function MatchPage({ id, tab, me, onChanged }: Props) {
+export function MatchPage({ id, tab, item, me, onChanged }: Props) {
   const { data: match, error, reload } = useLoad(() => api.match(id), [id, me]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"date" | "delete" | null>(null);
@@ -102,6 +106,8 @@ export function MatchPage({ id, tab, me, onChanged }: Props) {
 
       {tab === "duelos" ? (
         <Duels matchId={id} player={player} players={players} />
+      ) : tab === "rondas" ? (
+        <Rounds match={match} player={player} teamNames={teamNames} number={Number(item) || 1} />
       ) : tab === "mapa" ? (
         <MapView match={match} player={player} />
       ) : tab === "granadas" ? (

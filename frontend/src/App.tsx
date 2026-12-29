@@ -7,7 +7,7 @@ import { MatchPage } from "./pages/MatchPage";
 import { MatchesPage } from "./pages/MatchesPage";
 
 export function App() {
-  const [section, id, tab] = useRoute();
+  const [section, id, tab, item] = useRoute();
   const matches = useLoad(api.matches, []);
   const players = useLoad(api.players, []);
   const me = useLoad(api.me, []);
@@ -43,7 +43,7 @@ export function App() {
         {error && <Notice tone="bad">{error}</Notice>}
         {loaded &&
           (section === "partidas" && id ? (
-            <MatchPage key={id} id={Number(id)} tab={tab} me={myId} onChanged={matches.reload} />
+            <MatchPage key={id} id={Number(id)} tab={tab} item={item} me={myId} onChanged={matches.reload} />
           ) : (
             <MatchesPage matches={matches.data!} imports={imports} me={myId} />
           ))}

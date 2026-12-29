@@ -30,3 +30,10 @@ test("la fecha editable conserva la hora local", () => {
   const iso = "2026-02-03T19:05:00+00:00";
   expect(new Date(localInputValue(iso)).getTime()).toBe(new Date(iso).getTime());
 });
+
+test("las armas en la mano también tienen nombre", () => {
+  const held = ["c4", "flashbang", "incendiary", "smokegrenade", "knife_karambit", "bayonet", "desconocida"];
+  expect(held.map(weaponName)).toEqual([
+    "Bomba C4", "Flash", "Incendiaria", "Humo", "Cuchillo", "Cuchillo", "desconocida",
+  ]);
+});

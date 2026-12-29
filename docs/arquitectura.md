@@ -22,6 +22,7 @@ Están en `%LOCALAPPDATA%\CS2DemoAnalyzer` (o en la carpeta que indique `CS2DA_D
 
 - `analyzer.db`: partidas, eventos, métricas por ronda, ajustes y cola.
 - `positions/<sha256>.parquet`: posiciones a 8 muestras por segundo, alrededor de 1 MB por partida.
+- `analyzer.db` guarda también el recorrido de cada granada (16 puntos por segundo) y dónde y cuánto actúa.
 - `maps/`: radares y calibración, descargados una vez de awpy-data.
 - `errores.log`: detalle de los errores inesperados al importar.
 

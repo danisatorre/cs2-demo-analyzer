@@ -42,7 +42,7 @@ def throw(player, kind, *, round=1):
     return {"round": round, "tick": round * ROUND_TICKS, "player_id": player, "side": side_of(player), "type": kind}
 
 
-def make_match(*, winners=("T",), kills=(), damages=(), blinds=(), throws=(), rosters=None):
+def make_match(*, winners=("T",), kills=(), damages=(), blinds=(), throws=(), bomb=(), rosters=None):
     """``rosters`` permite indicar quién juega cada ronda; por defecto, un 5 contra 5."""
     rounds, players = [], []
     for number, winner in enumerate(winners, 1):
@@ -66,6 +66,8 @@ def make_match(*, winners=("T",), kills=(), damages=(), blinds=(), throws=(), ro
         damages=frame(damages, model.DAMAGES),
         blinds=frame(blinds, model.BLINDS),
         throws=frame(throws, model.THROWS),
-        bomb=frame([], model.BOMB),
+        bomb=frame(bomb, model.BOMB),
+        effects=frame([], model.EFFECTS),
         positions=frame([], model.POSITIONS),
+        trajectories=frame([], model.TRAJECTORIES),
     )

@@ -31,8 +31,12 @@ export function useRoute(): string[] {
   const [route, setRoute] = useState(read);
   useEffect(() => {
     const update = () => {
-      setRoute(read());
-      window.scrollTo(0, 0);
+      const next = read();
+      // Al pasar de una ronda a otra se sigue mirando el mismo sitio de la página.
+      setRoute((previous) => {
+        if (previous.slice(0, 3).join() !== next.slice(0, 3).join()) window.scrollTo(0, 0);
+        return next;
+      });
     };
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);

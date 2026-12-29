@@ -4,11 +4,12 @@ from datetime import UTC, datetime
 
 import polars as pl
 import pytest
-from builders import TEAM_CT, TEAM_T, blind, hit, kill, make_match, throw
+from builders import TEAM_CT, TEAM_T, blind, frame, hit, kill, make_match, throw
 from polars.testing import assert_frame_equal
 
 from cs2da.db import NewerDatabaseError, connect, migrate, store
 from cs2da.metrics import duels, player_rounds, utility
+from cs2da.parser import model
 from cs2da.paths import DataPaths
 
 
@@ -50,6 +51,16 @@ def test_match_survives_the_round_trip(db, paths):
     assert_frame_equal(loaded.round_players, match.round_players, check_row_order=False)
     assert_frame_equal(duels(loaded, "t1"), duels(match, "t1"))
     assert_frame_equal(utility(loaded), utility(match), check_row_order=False)
+
+
+def test_grenade_paths_and_effects_survive_the_round_trip(db, paths):
+    place = {"player_id": "t1", "side": "T", "type": "he", "x": 1.5, "y": -2.0, "z": 3.0}
+    points = [place | {"round": r, "grenade": r, "tick": t} for r, t in ((1, 10), (1, 14), (2, 20))]
+    effects = frame([place | {"round": 1, "tick": 14, "end_tick": 14}], model.EFFECTS)
+    match = replace(sample(), trajectories=frame(points, model.TRAJECTORIES), effects=effects)
+    match_id = store.save_match(db, paths, match)
+    assert_frame_equal(store.load_match(db, match_id).effects, effects)
+    assert_frame_equal(store.load_trajectories(db, match_id, 1), match.trajectories.head(2))
 
 
 def test_stored_metrics_equal_the_calculated_ones(db, paths):

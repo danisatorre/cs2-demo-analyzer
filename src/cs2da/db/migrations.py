@@ -165,4 +165,39 @@ MIGRATIONS = [
     ) STRICT;
     CREATE INDEX bomb_events_match ON bomb_events (match_id);
     """,
+    # 2: lo que necesita la repetición de cada ronda.
+    """
+    ALTER TABLE bomb_events ADD COLUMN x REAL;
+    ALTER TABLE bomb_events ADD COLUMN y REAL;
+    ALTER TABLE bomb_events ADD COLUMN z REAL;
+
+    CREATE TABLE grenade_effects (
+        id INTEGER PRIMARY KEY,
+        match_id INTEGER NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+        round INTEGER NOT NULL,
+        tick INTEGER NOT NULL,
+        end_tick INTEGER NOT NULL,
+        player_id TEXT,
+        side TEXT,
+        type TEXT NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        z REAL NOT NULL
+    ) STRICT;
+    CREATE INDEX grenade_effects_match ON grenade_effects (match_id);
+
+    CREATE TABLE trajectories (
+        match_id INTEGER NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+        round INTEGER NOT NULL,
+        grenade INTEGER NOT NULL,
+        tick INTEGER NOT NULL,
+        player_id TEXT,
+        side TEXT,
+        type TEXT NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        z REAL NOT NULL,
+        PRIMARY KEY (match_id, round, grenade, tick)
+    ) STRICT, WITHOUT ROWID;
+    """,
 ]

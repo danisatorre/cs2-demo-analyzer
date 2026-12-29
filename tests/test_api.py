@@ -54,7 +54,12 @@ def test_every_route_needs_the_token(paths):
     assert len(routes) >= 9
     with TestClient(app, base_url="http://127.0.0.1") as client:
         for path, methods in routes:
-            url = path.replace("{match_id}", "1").replace("{job_id}", "1").replace("{map_name}", "de_x")
+            url = (
+                path.replace("{match_id}", "1")
+                .replace("{job_id}", "1")
+                .replace("{map_name}", "de_x")
+                .replace("{number}", "1")
+            )
             for method in methods:
                 assert client.request(method, url).status_code == 401, (method, url)
         assert client.get("/api/matches", headers={"X-Token": "otro"}).status_code == 401
@@ -101,7 +106,8 @@ def test_match_details(client, match_id):
 
     rounds = client.get(f"/api/matches/{match_id}/rounds").json()
     assert [r["winner"] for r in rounds] == ["T", "CT"]
-    assert rounds[0]["economy"]["T"] == {"equipment_value": 20000, "money": 5000, "players": 5}
+    t1 = next(p for p in rounds[0]["players"] if p["player_id"] == "t1")
+    assert (len(rounds[0]["players"]), t1["side"], t1["equipment_value"], t1["money"]) == (10, "T", 4000, 1000)
     assert rounds[0]["kills"][0]["second"] == 1.0
 
 
@@ -119,6 +125,21 @@ def test_heatmap_needs_the_radar_first(client, match_id, paths):
     for file in paths.positions.iterdir():
         file.unlink()
     assert client.get(url, params={"player": "t1"}).status_code == 409
+
+
+def test_replay(client, match_id, paths, monkeypatch):
+    url = f"/api/matches/{match_id}/rounds/1/replay"
+    assert client.get(url).json() == {"radar": None}
+    install(paths)
+    result = client.get(url).json()
+    assert (len(result["players"]), result["end"]) == (10, 78.125)
+    assert client.get(f"/api/matches/{match_id}/rounds/9/replay").status_code == 404
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "DATA_VERSION", store.DATA_VERSION + 1)
+        assert "Vuelve a importar" in client.get(url).json()["detail"]
+    for file in paths.positions.iterdir():
+        file.unlink()
+    assert client.get(url).status_code == 409
 
 
 def test_date_can_be_corrected_and_needs_a_time_zone(client, match_id):

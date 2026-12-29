@@ -706,3 +706,299 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Rondas */
+h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.key.none {
+  background: var(--muted);
+}
+.strip-block {
+  display: grid;
+  gap: 0.6rem;
+}
+.strip {
+  display: flex;
+  overflow-x: auto;
+}
+.strip li {
+  flex: 1 0 2.4rem;
+  max-width: 4.5rem;
+}
+.strip .swapped {
+  margin-left: 0.6rem;
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--line);
+}
+.strip a {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.2rem;
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+.strip a:hover {
+  background: var(--surface);
+}
+.strip a[aria-current] {
+  background: var(--raised);
+  box-shadow: inset 0 -3px var(--ink);
+}
+.strip a:focus-visible {
+  outline-offset: -2px;
+}
+.money-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 2.5rem;
+}
+.money-bars i {
+  width: 0.6rem;
+  min-height: 2px;
+  margin: 0;
+  border-radius: 3px 3px 0 0;
+}
+.chip {
+  display: inline-block;
+  min-width: 1.8rem;
+  padding: 0.05rem 0.3rem;
+  border: 2px solid;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.chip.won {
+  background: var(--won);
+  border-color: var(--won);
+  color: #0b1f1b;
+}
+.chip.lost {
+  border-color: var(--lost);
+}
+i.chip {
+  min-width: 1rem;
+  height: 0.9rem;
+  padding: 0;
+  vertical-align: -0.1rem;
+}
+.feats {
+  display: flex;
+  gap: 0.25rem;
+  min-height: 1.3rem;
+  font-size: 0.85rem;
+}
+.died {
+  color: var(--lost);
+}
+.replay {
+  --map: max(34rem, calc(100vh - 38rem));
+}
+.stage {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.transport .primary {
+  min-width: 7.5rem;
+}
+.transport .segments button {
+  padding-inline: 0.6rem;
+}
+.scrub {
+  flex: 1 1 12rem;
+}
+.scrub-marks {
+  position: relative;
+  height: 0.7rem;
+}
+.scrub-marks i {
+  position: absolute;
+  width: 3px;
+  height: 100%;
+  margin: 0 0 0 -1px;
+  border-radius: 1px;
+}
+.scrub input {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--ink);
+}
+.round-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+.round-head nav {
+  display: flex;
+  gap: 1rem;
+}
+.round-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1.25rem 2rem;
+}
+.round-teams section {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+.round-teams li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  gap: 0.1rem 0.75rem;
+  align-items: center;
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--line);
+}
+.round-teams .chosen {
+  font-weight: 700;
+}
+.round-teams small,
+.round-teams li > .num {
+  text-align: right;
+}
+.round-teams small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.round-teams [data-dead="true"] {
+  color: var(--muted);
+}
+.health {
+  height: 5px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.health i {
+  display: block;
+  height: 100%;
+}
+.health .ct {
+  background: var(--ct);
+}
+.health .t {
+  background: var(--t);
+}
+.timeline li > * {
+  display: grid;
+  grid-template-columns: 2.6rem auto 1fr;
+  gap: 0.6rem;
+  align-items: baseline;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  text-align: left;
+}
+.timeline button {
+  background: none;
+  border-color: transparent;
+}
+.timeline button:hover {
+  background: var(--raised);
+}
+.timeline [data-ahead="true"] {
+  opacity: 0.55;
+}
+.person text,
+.flight text {
+  font-size: 16px;
+}
+.person circle,
+.person > path {
+  fill: var(--side);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.radar .ct {
+  --side: var(--ct);
+}
+.radar .t {
+  --side: var(--t);
+}
+.radar .none {
+  --side: var(--muted);
+}
+.person[data-chosen="true"] circle {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+.person .blinded {
+  fill: #fff;
+}
+.person .carried {
+  fill: var(--ground);
+}
+.fallen {
+  fill: none;
+  stroke: var(--side);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+.bomb rect {
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.bomb.planted rect {
+  fill: #ff5a3c;
+}
+.bomb.defused rect {
+  fill: var(--ct);
+}
+.radar .bomb text {
+  fill: var(--ground);
+  stroke: none;
+  font-size: 16px;
+}
+.flight polyline {
+  fill: none;
+  stroke: var(--side);
+  stroke-width: 2.5;
+}
+.flight circle {
+  fill: #fff;
+  stroke: var(--side);
+  stroke-width: 2;
+}
+.effect.smoke {
+  fill: rgb(190 200 193 / 0.6);
+  stroke: var(--side);
+  stroke-width: 2;
+}
+.effect.molotov {
+  fill: rgb(235 82 40 / 0.5);
+  stroke: var(--side);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.effect.he {
+  fill: rgb(235 82 40 / 0.75);
+}
+.effect.flash {
+  fill: #fff;
+}

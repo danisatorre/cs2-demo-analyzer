@@ -68,6 +68,23 @@ def test_totals_are_consistent(path):
 
 
 @each_demo
+def test_every_throw_has_its_path_and_effect(path):
+    match = parsed(path)
+    flights = match.trajectories.group_by("grenade").agg(pl.col("type", "player_id", "round").n_unique())
+    assert flights.select(pl.exclude("grenade")).max().row(0) == (1, 1, 1)
+    first = match.trajectories.unique("grenade")
+    by_type = ["type", "player_id"]
+    thrown = match.throws.group_by(by_type).len().sort(by_type)
+    assert first.group_by(by_type).len().sort(by_type).equals(thrown.select(*by_type, "len"))
+    effects = match.effects
+    assert (effects["end_tick"] >= effects["tick"]).all()
+    for kind in ("he", "flash", "smoke"):
+        assert effects.filter(type=kind).height == thrown.filter(type=kind)["len"].sum(), kind
+    # Un molotov puede apagarse en el aire o dentro de un humo sin llegar a arder.
+    assert effects.filter(type="molotov").height <= thrown.filter(type="molotov")["len"].sum()
+
+
+@each_demo
 def test_original_is_untouched_and_positions_are_sampled(path):
     match = parsed(path)
     assert file_hash(path) == match.info.sha256

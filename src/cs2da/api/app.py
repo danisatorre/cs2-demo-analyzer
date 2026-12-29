@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-import polars as pl
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, Security
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
@@ -21,11 +20,12 @@ from starlette.staticfiles import StaticFiles
 from .. import maps
 from ..db import connect, migrate, store
 from ..importer import ImportQueue
-from ..metrics import duel_record, duels, heatmap, summarize, utility
+from ..metrics import duel_record, duels, heatmap, replay, summarize, utility
 from ..parser.model import ParsedMatch
 from ..paths import DataPaths
 
 _ME = "me"
+_NO_POSITIONS = "Falta el archivo de posiciones. Borra el análisis y vuelve a importar la demo."
 MapName = Annotated[str, PathParam(pattern=r"^[a-z0-9_]+$")]
 WEB = Path(__file__).parent.parent / "web"
 
@@ -191,11 +191,9 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
         if radar is None:
             return {"radar": None, "events": [], "positions": {}}
         try:
-            sampled = store.load_positions(paths, match, player)
+            sampled = store.load_positions(paths, match, player_id=player)
         except FileNotFoundError:
-            raise HTTPException(
-                409, "Falta el archivo de posiciones. Borra el análisis y vuelve a importar la demo."
-            ) from None
+            raise HTTPException(409, _NO_POSITIONS) from None
         events = heatmap.events(match, player, radar).to_dicts()
         return {
             "radar": {"map_name": radar.map_name, "levels": radar.levels},
@@ -226,20 +224,37 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
     @app.get("/api/matches/{match_id}/rounds")
     def get_rounds(match: Match) -> list[dict]:
         """Cada ronda con su economía, kills y bomba. Los segundos cuentan desde el fin de la compra."""
-        economy = match.round_players.group_by("round", "side").agg(
-            pl.col("equipment_value").sum(), pl.col("money").sum(), players=pl.len()
-        )
         by_round: dict[int, dict] = {
-            row["round"]: row | {"economy": {}, "kills": [], "bomb": []} for row in match.rounds.to_dicts()
+            row["round"]: row | {"players": [], "kills": [], "bomb": []} for row in match.rounds.to_dicts()
         }
-        for row in economy.to_dicts():
-            by_round[row.pop("round")]["economy"][row.pop("side")] = row
+        for row in match.round_players.drop("name").to_dicts():
+            by_round[row.pop("round")]["players"].append(row)
         for key, frame in (("kills", match.kills), ("bomb", match.bomb)):
             for event in frame.to_dicts():
                 round_ = by_round[event["round"]]
                 event["second"] = (event["tick"] - round_["freeze_end_tick"]) / match.info.tick_rate
                 round_[key].append(event)
         return list(by_round.values())
+
+    @app.get("/api/matches/{match_id}/rounds/{number}/replay")
+    def get_replay(match_id: int, number: int, match: Match, connection: Database) -> dict:
+        """Todo lo que se mueve en una ronda. ``radar`` es null si aún no se ha descargado."""
+        if number not in match.rounds["round"]:
+            raise HTTPException(404, "La ronda no existe.")
+        if store.get_match(connection, match_id)["outdated"]:
+            raise HTTPException(409, "Esta partida se importó con una versión anterior. Vuelve a importar la demo.")
+        radar = maps.find_radar(paths, match.info.map_name)
+        if radar is None:
+            return {"radar": None}
+        try:
+            positions = store.load_positions(paths, match, round=number)
+        except FileNotFoundError:
+            raise HTTPException(409, _NO_POSITIONS) from None
+        trajectories = store.load_trajectories(connection, match_id, number)
+        return {
+            "radar": {"map_name": radar.map_name, "levels": radar.levels},
+            **replay.build(match, number, positions, trajectories, radar),
+        }
 
     # La interfaz compilada. No necesita token porque no contiene datos.
     if WEB.is_dir():

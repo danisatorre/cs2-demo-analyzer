@@ -12,17 +12,21 @@ const WEAPONS: Record<string, string> = {
   aug: "AUG",
   awp: "AWP",
   bizon: "PP-Bizon",
+  c4: "Bomba C4",
   cz75a: "CZ75-Auto",
   deagle: "Desert Eagle",
+  decoy: "Señuelo",
   elite: "Dual Berettas",
   famas: "FAMAS",
   fiveseven: "Five-SeveN",
+  flashbang: "Flash",
   g3sg1: "G3SG1",
   galilar: "Galil AR",
   glock: "Glock-18",
   hegrenade: "Granada HE",
   hkp2000: "P2000",
-  incgrenade: "Incendiaria (impacto)",
+  incgrenade: "Incendiaria",
+  incendiary: "Incendiaria",
   inferno: "Fuego",
   knife: "Cuchillo",
   m249: "M249",
@@ -30,18 +34,20 @@ const WEAPONS: Record<string, string> = {
   m4a1_silencer: "M4A1-S",
   mac10: "MAC-10",
   mag7: "MAG-7",
-  molotov: "Molotov (impacto)",
+  molotov: "Molotov",
   mp5sd: "MP5-SD",
   mp7: "MP7",
   mp9: "MP9",
   negev: "Negev",
   nova: "Nova",
   p250: "P250",
+  planted_c4: "Bomba",
   p90: "P90",
   revolver: "R8 Revolver",
   sawedoff: "Recortada",
   scar20: "SCAR-20",
   sg556: "SG 553",
+  smokegrenade: "Humo",
   ssg08: "SSG 08",
   taser: "Zeus x27",
   tec9: "Tec-9",
@@ -57,7 +63,7 @@ export function mapName(id: string): string {
 }
 
 export function weaponName(id: string): string {
-  return WEAPONS[id] ?? (id.startsWith("knife") ? "Cuchillo" : id);
+  return WEAPONS[id] ?? (/knife|bayonet/.test(id) ? "Cuchillo" : id);
 }
 
 const decimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -86,5 +92,25 @@ export function multikills(t: Totals): string {
   const parts = [t.k2 && `${t.k2}× 2K`, t.k3 && `${t.k3}× 3K`, t.k4 && `${t.k4}× 4K`, t.k5 && `${t.k5}× 5K`];
   return parts.filter(Boolean).join(", ") || "–";
 }
+
+const dollars = new Intl.NumberFormat("es-ES", { useGrouping: "always" });
+export const money = (value: number) => `${dollars.format(value)} $`;
+
+export function clock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+const REASONS: Record<string, string> = {
+  bomb_defused: "Bomba desactivada",
+  target_bombed: "Explotó la bomba",
+  target_saved: "Se acabó el tiempo",
+  ct_win: "T eliminados",
+  terrorists_win: "CT eliminados",
+  terrorists_surrender: "Los T se rindieron",
+  ct_surrender: "Los CT se rindieron",
+};
+/** Cómo acabó la ronda, o nada si la demo da un motivo que no conocemos. */
+export const roundEnd = (reason: string | null) => (reason && REASONS[reason]) || "";
 
 export const fraction = (part: number, total: number) => (total === 0 ? "–" : `${part} de ${total}`);

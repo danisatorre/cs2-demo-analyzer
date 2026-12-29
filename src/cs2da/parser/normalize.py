@@ -158,6 +158,42 @@ def fill_sides(events: pl.DataFrame, players: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def thin_trajectories(points: pl.DataFrame, every: int) -> pl.DataFrame:
+    """Deja un punto cada ``every`` ticks y siempre el primero y el último de cada granada.
+
+    Una granada pertenece entera a la ronda en que se lanzó.
+    """
+    tick = pl.col("tick")
+    return (
+        points.sort("grenade", "tick")
+        .with_columns(
+            pl.col("round").first().over("grenade"),
+            _first=tick.min().over("grenade"),
+            _last=tick.max().over("grenade"),
+        )
+        .filter(((tick - pl.col("_first")) % every == 0) | (tick == pl.col("_last")))
+        .drop("_first", "_last")
+    )
+
+
+def late_purchases(samples: pl.DataFrame, kills: pl.DataFrame, reward_delay: int) -> pl.DataFrame:
+    """Gasto neto (``spent``) por jugador y ronda en las muestras de dinero dadas.
+
+    Vender lo comprado lo devuelve, así que las subidas también cuentan, salvo si el jugador
+    acaba de hacer una kill (``reward_delay`` ticks antes como mucho): eso es la recompensa.
+    """
+    keys = ["round", "player_id"]
+    rewards = kills.select(pl.col("tick").cast(pl.Int32), player_id="attacker_id", _kill="tick").drop_nulls()
+    return (
+        samples.sort("tick")
+        .with_columns(_change=pl.col("money").cast(pl.Int32).diff().over(keys))
+        .join_asof(rewards.sort("tick"), on="tick", by="player_id", tolerance=reward_delay, check_sortedness=False)
+        .filter((pl.col("_change") < 0) | pl.col("_kill").is_null())
+        .group_by(keys)
+        .agg(spent=-pl.col("_change").sum())
+    )
+
+
 def cap_damage(hits: pl.DataFrame) -> pl.DataFrame:
     """Añade ``damage``: el daño del impacto limitado a la vida que le quedaba a la víctima."""
     health: dict[tuple, int] = {}

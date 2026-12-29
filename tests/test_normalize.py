@@ -12,6 +12,7 @@ from cs2da.parser.normalize import (
     estimate_played_at,
     fill_authors,
     fill_sides,
+    late_purchases,
     player_id_expr,
     player_slots,
 )
@@ -160,3 +161,18 @@ def test_recovered_author_gets_the_side_of_that_round():
     events = pl.DataFrame({"round": [1, 13, 13], "attacker_id": ["a", "a", None], "attacker_side": ["CT", None, None]})
     players = pl.DataFrame({"round": [1, 13], "player_id": ["a", "a"], "side": ["CT", "T"]})
     assert fill_sides(events, players)["attacker_side"].to_list() == ["CT", "T", None]
+
+
+def test_late_purchases_subtract_refunds_but_not_kill_rewards():
+    money = {"a": [3000, 100, 3000, 300], "b": [500, 800, 150, 150], "c": [500, 500, 500, 500]}
+    samples = pl.DataFrame(
+        [
+            {"round": 1, "tick": 8 * i, "player_id": player, "money": value}
+            for player, values in money.items()
+            for i, value in enumerate(values)
+        ],
+        schema_overrides={"tick": pl.Int32},
+    )
+    kills = pl.DataFrame({"tick": [5, 6], "attacker_id": ["b", None]})
+    result = late_purchases(samples, kills, 16)
+    assert dict(result.select("player_id", "spent").iter_rows()) == {"a": 2700, "b": 650, "c": 0}

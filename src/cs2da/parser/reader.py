@@ -21,12 +21,16 @@ from .normalize import (
     estimate_played_at,
     fill_authors,
     fill_sides,
+    late_purchases,
     player_id_expr,
     player_slots,
     side_expr,
+    thin_trajectories,
 )
 
 SAMPLES_PER_SECOND = 8
+TRAJECTORY_POINTS_PER_SECOND = 16
+LATE_BUY_SECONDS = 20  # en competitivo se puede comprar hasta entonces tras la congelación
 _THROW_TYPES = {
     "weapon_flashbang": "flash",
     "weapon_hegrenade": "he",
@@ -78,13 +82,15 @@ def _parse(path: Path, on_progress: Progress) -> model.ParsedMatch:
     if rounds.is_empty():
         raise EmptyMatchError("La demo no contiene ninguna ronda terminada.")
     # Se piden juntos para que awpy los lea en una sola pasada.
-    demo.load("kills", "damages", "blinds", "bomb", "shots")
+    demo.load("kills", "damages", "blinds", "bomb", "shots", "grenades", "smokes", "fires")
 
     tick_rate = float(demo.tick_rate)
     on_progress("Leyendo posiciones", 0.4)
     positions = _positions(demo, rounds, tick_rate)
     round_players = _round_players(demo, rounds, positions)
     rounds, round_players = _with_teams(rounds, round_players)
+
+    trajectories = _trajectories(demo, rounds)
 
     header = demo.header
     played_at, source = estimate_played_at(path.name, datetime.fromtimestamp(path.stat().st_mtime, UTC))
@@ -107,7 +113,9 @@ def _parse(path: Path, on_progress: Progress) -> model.ParsedMatch:
         blinds=_shape(assign_round(_actors(demo.blinds), rounds), model.BLINDS),
         throws=_throws(demo, rounds),
         bomb=_bomb(demo, rounds),
+        effects=_effects(demo, rounds, trajectories),
         positions=_shape(positions, model.POSITIONS),
+        trajectories=trajectories,
     )
 
 
@@ -161,6 +169,39 @@ def _bomb(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
     return _shape(assign_round(frame, rounds), model.BOMB)
 
 
+def _trajectories(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    frame = demo.grenades.with_columns(
+        grenade=pl.struct("start_tick", "entity_id", "entity_serial").rank("dense"),
+        player_id=player_id_expr("thrower_steamid", "thrower_name"),
+        side=side_expr("thrower_side"),
+        type=pl.col("type").replace("flashbang", "flash"),
+    )
+    every = max(1, round(demo.tick_rate / TRAJECTORY_POINTS_PER_SECOND))
+    return _shape(thin_trajectories(assign_round(frame, rounds), every), model.TRAJECTORIES)
+
+
+def _effects(demo: Demo, rounds: pl.DataFrame, trajectories: pl.DataFrame) -> pl.DataFrame:
+    lasting = [
+        frame.with_columns(
+            type=pl.lit(kind),
+            tick=pl.col("start_tick"),
+            player_id=player_id_expr("thrower_steamid", "thrower_name"),
+            side=side_expr("thrower_side"),
+        )
+        for kind, frame in (("smoke", demo.smokes), ("molotov", demo.fires))
+    ]
+    parts = [_shape(assign_round(frame, rounds), model.EFFECTS) for frame in lasting]
+    # HE y flash estallan donde acaba su recorrido.
+    instant = (
+        trajectories.filter(pl.col("type").is_in(["he", "flash"]))
+        .sort("tick")
+        .group_by("grenade", maintain_order=True)
+        .last()
+        .with_columns(end_tick="tick")
+    )
+    return pl.concat([*parts, _shape(instant, model.EFFECTS)]).sort("tick", "type")
+
+
 def _positions(demo: Demo, rounds: pl.DataFrame, tick_rate: float) -> pl.DataFrame:
     snapshots = demo.snapshots(
         every=max(1, round(tick_rate / SAMPLES_PER_SECOND)),
@@ -176,6 +217,7 @@ def _positions(demo: Demo, rounds: pl.DataFrame, tick_rate: float) -> pl.DataFra
         "yaw",
         "health",
         "has_bomb",
+        "money",
         player_id=player_id_expr("steamid", "name"),
         side=side_expr("side"),
         weapon="active_weapon",
@@ -199,7 +241,18 @@ def _round_players(demo: Demo, rounds: pl.DataFrame, positions: pl.DataFrame) ->
         .select("round", "player_id", "equipment_value", "money")
         .unique(["round", "player_id"], keep="first")
     )
-    return played.join(economy, on=["round", "player_id"], how="left")
+    # Se puede seguir comprando unos segundos después de que acabe la congelación.
+    buying = positions.join(rounds.select("round", "freeze_end_tick"), on="round").filter(
+        pl.col("tick") - pl.col("freeze_end_tick") <= LATE_BUY_SECONDS * demo.tick_rate
+    )
+    late = late_purchases(buying, _actors(demo.kills), round(demo.tick_rate / 4))
+    spent = pl.col("spent").fill_null(0)
+    return (
+        played.join(economy, on=["round", "player_id"], how="left")
+        .join(late, on=["round", "player_id"], how="left")
+        .with_columns(pl.col("equipment_value") + spent, (pl.col("money") - spent).clip(0))
+        .drop("spent")
+    )
 
 
 def _with_teams(rounds: pl.DataFrame, players: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:

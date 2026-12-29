@@ -51,6 +51,19 @@ registra la propia demo).
   Rivales, compañeros y uno mismo se cuentan por separado. Si la víctima ya estaba ciega por otra flash, la nueva
   no cuenta: así no se suma dos veces la misma ceguera, pero una flash que solo la prolonga no sale como útil.
 
+## Rondas y repetición
+
+- **Tiempo:** segundos desde que acaba la congelación inicial. No es la cuenta atrás del juego.
+- **Equipamiento:** valor de lo que lleva el jugador al acabar la congelación, incluido lo que conserva de rondas
+  anteriores, más lo que compra (y menos lo que vende) en los
+  20 segundos siguientes. **Sin gastar** es el dinero que le queda tras esas compras.
+- **Final:** el motivo que registra la demo. Si es uno desconocido, no se muestra.
+- **Jugadores:** 8 muestras por segundo; entre una y otra el movimiento se interpola. La flecha indica hacia dónde
+  mira: en el momento de cada kill se desvía del rival menos de 1° de mediana en las 4 demos probadas.
+- **Granadas:** recorrido, lugar y duración salen de la demo. El tamaño dibujado del humo, el fuego y las explosiones
+  es aproximado, porque la demo no da su forma.
+- **No se muestran** los disparos.
+
 ## Mapa
 
 - **Kills y muertes:** la marca es la posición del jugador elegido; al señalarla aparece la del rival.

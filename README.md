@@ -2,7 +2,7 @@
 
 Analiza demos (`.dem`) de Counter-Strike 2 para ver en qué fallas. Solo lee archivos: nunca interactúa con el juego.
 
-> En desarrollo. Fase 4 de 7: mapas de calor y granadas.
+> En desarrollo. Fase 5 de 7: rondas y repetición 2D.
 
 ## Uso
 

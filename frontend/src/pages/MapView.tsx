@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { api, type Heatmap, type Level, type MapEvent, type MatchDetail, type MatchPlayer, type Side } from "../api";
+import { DownloadRadars } from "../components/DownloadRadars";
 import { Notice } from "../components/Notice";
-import { RadarFrame } from "../components/RadarFrame";
+import { LEVEL_NAMES, RadarFrame } from "../components/RadarFrame";
 import { density, peak } from "../density";
-import { mapName, oneDecimal, weaponName } from "../format";
+import { clock, oneDecimal, weaponName } from "../format";
 import { useLoad } from "../hooks";
 
 type Layer = "positions" | "kill" | "death" | "both";
@@ -14,7 +15,6 @@ const LAYERS: [Layer, string][] = [
   ["death", "Muertes"],
   ["both", "Kills y muertes"],
 ];
-const LEVEL_NAMES = { upper: "Nivel superior", lower: "Nivel inferior" };
 const GRID = 256;
 
 export function MapView({ match, player }: { match: MatchDetail; player: MatchPlayer }) {
@@ -23,32 +23,6 @@ export function MapView({ match, player }: { match: MatchDetail; player: MatchPl
   if (!data) return null;
   if (!data.radar) return <DownloadRadars map={match.map_name} onDone={reload} />;
   return <Explorer data={data} radar={data.radar} match={match} player={player} />;
-}
-
-function DownloadRadars({ map, onDone }: { map: string; onDone: () => void }) {
-  const [state, setState] = useState<"idle" | "working">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const start = () => {
-    setState("working");
-    setError(null);
-    api
-      .downloadMap(map)
-      .then(onDone, (reason: Error) => setError(reason.message))
-      .finally(() => setState("idle"));
-  };
-  return (
-    <section className="empty">
-      <h2>Falta el radar de {mapName(map)}</h2>
-      <p>
-        Se descargan los radares de todos los mapas, unos 3 MB, desde el proyecto awpy-data en GitHub. Después el mapa
-        funciona sin conexión.
-      </p>
-      {error && <Notice tone="bad">{error}</Notice>}
-      <button className="primary" onClick={start} disabled={state === "working"}>
-        {state === "working" ? "Descargando…" : "Descargar radares"}
-      </button>
-    </section>
-  );
 }
 
 interface ExplorerProps {
@@ -159,7 +133,7 @@ function Explorer({ data, radar, match, player }: ExplorerProps) {
             <p>
               {total === 0
                 ? `${player.name} no tiene posiciones con estos filtros.`
-                : `${duration(total / data.positions_per_second)} con vida, hasta que se decide cada ronda.`}
+                : `${clock(total / data.positions_per_second)} con vida, hasta que se decide cada ronda.`}
             </p>
           ) : shown.length === 0 ? (
             <p>No hay nada con estos filtros.</p>
@@ -178,7 +152,7 @@ function Explorer({ data, radar, match, player }: ExplorerProps) {
                     <span>
                       {describe(e)}
                       <small>
-                        Ronda {e.round} de {e.side}, {duration(e.second)} · {weaponText(e)}
+                        Ronda {e.round} de {e.side}, {clock(e.second)} · {weaponText(e)}
                       </small>
                     </span>
                   </button>
@@ -203,11 +177,6 @@ function weaponText(e: MapEvent): string {
   if (e.weapon === "world") return "caída, bomba o desconexión";
   const distance = e.distance_m === null ? "" : ` a ${oneDecimal(e.distance_m)} m`;
   return `${weaponName(e.weapon)}${distance}${e.headshot ? ", headshot" : ""}`;
-}
-
-function duration(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 function Shape({ kind }: { kind: MapEvent["kind"] }) {

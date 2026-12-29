@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Level, radarImage } from "../api";
 import { heatColor } from "../density";
 
+export const LEVEL_NAMES = { upper: "Nivel superior", lower: "Nivel inferior" };
+
 interface Props {
   map: string;
   level: Level;

@@ -146,6 +146,103 @@ export interface Heatmap {
   positions_per_second: number;
 }
 
+export interface RoundPlayer {
+  player_id: string;
+  side: Side;
+  team: Team;
+  equipment_value: number | null;
+  money: number | null;
+}
+
+export interface RoundKill {
+  tick: number;
+  second: number;
+  attacker_id: string | null;
+  attacker_side: Side | null;
+  victim_id: string;
+  victim_side: Side;
+  assister_id: string | null;
+  assist_flash: boolean;
+  weapon: string;
+  headshot: boolean;
+}
+
+export interface RoundBomb {
+  second: number;
+  event: string;
+  player_id: string | null;
+  site: string | null;
+}
+
+export interface Round {
+  round: number;
+  winner: Side;
+  winner_team: Team;
+  ct_team: Team;
+  reason: string | null;
+  players: RoundPlayer[];
+  kills: RoundKill[];
+  bomb: RoundBomb[];
+}
+
+/** Una muestra por cada valor de `times`; null si está muerto o desconectado. */
+export interface Track {
+  player_id: string;
+  name: string;
+  side: Side;
+  u: (number | null)[];
+  v: (number | null)[];
+  level: (Level | null)[];
+  yaw: (number | null)[];
+  health: (number | null)[];
+  weapon: (string | null)[];
+  has_bomb: (boolean | null)[];
+}
+
+export type GrenadeType = "flash" | "he" | "smoke" | "molotov" | "decoy";
+
+export interface Flight {
+  type: GrenadeType;
+  side: Side | null;
+  time: number[];
+  u: number[];
+  v: number[];
+  level: Level[];
+}
+
+export interface Effect {
+  type: Exclude<GrenadeType, "decoy">;
+  side: Side | null;
+  u: number;
+  v: number;
+  level: Level;
+  start: number;
+  end: number;
+  radius: number;
+}
+
+export interface BombEvent {
+  event: string;
+  site: string | null;
+  u: number;
+  v: number;
+  level: Level;
+  time: number;
+}
+
+/** Los tiempos son segundos desde que acaba la compra. */
+export interface Replay {
+  radar: { map_name: string; levels: Level[] };
+  end: number;
+  close: number;
+  times: number[];
+  players: Track[];
+  grenades: Flight[];
+  effects: Effect[];
+  bomb: BombEvent[];
+  blinds: { player_id: string; start: number; duration: number }[];
+}
+
 export interface ImportResult {
   accepted: Job[];
   rejected: { path: string; reason: string }[];
@@ -210,6 +307,9 @@ export const api = {
   utility: (id: number) => request<PlayerUtility[]>("GET", `/matches/${id}/utility`),
   heatmap: (id: number, player: string) =>
     request<Heatmap>("GET", `/matches/${id}/heatmap?player=${encodeURIComponent(player)}`),
+  rounds: (id: number) => request<Round[]>("GET", `/matches/${id}/rounds`),
+  replay: (id: number, round: number) =>
+    request<Replay | { radar: null }>("GET", `/matches/${id}/rounds/${round}/replay`),
   downloadMap: (map: string) => request<unknown>("POST", `/maps/${map}/download`),
   setDate: (id: number, date: Date) => request<Match>("PATCH", `/matches/${id}`, { played_at: date.toISOString() }),
   deleteMatch: (id: number) => request<void>("DELETE", `/matches/${id}`),
