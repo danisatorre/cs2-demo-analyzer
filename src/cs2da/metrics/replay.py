@@ -51,7 +51,9 @@ def build(match: ParsedMatch, number: int, positions: pl.DataFrame, trajectories
         "type", "side", *point, start=seconds("tick"), end=seconds("end_tick"),
         radius=(pl.col("type").replace_strict(EFFECT_RADIUS, return_dtype=pl.Float64) / side).round(4),
     )  # fmt: skip
-    bomb = in_round(match.bomb).filter(pl.col("x").is_not_null()).select("event", "site", *point, time=seconds("tick"))
+    bomb = in_round(match.bomb).filter(pl.col("x").is_not_null()).select(
+        "event", "site", "player_id", *point, time=seconds("tick")
+    )  # fmt: skip
     blinds = in_round(match.blinds).select(player_id="victim_id", start=seconds("tick"), duration="duration")
     return {
         "end": (round_["end_tick"] - start) / rate,

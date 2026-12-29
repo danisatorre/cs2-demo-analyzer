@@ -85,3 +85,9 @@ export function bombAt(events: BombEvent[], time: number): BombState {
   }
   return state;
 }
+
+/** Si el jugador lleva un rehén. Al morir deja de llevarlo, pero eso ya lo dice su posición. */
+export function carriesHostage(events: BombEvent[], player: string, time: number): boolean {
+  const own = events.filter((e) => e.player_id === player && e.event.startsWith("hostage_") && e.time <= time);
+  return own.at(-1)?.event === "hostage_pickup";
+}

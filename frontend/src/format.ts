@@ -105,6 +105,8 @@ const REASONS: Record<string, string> = {
   bomb_defused: "Bomba desactivada",
   target_bombed: "Explotó la bomba",
   target_saved: "Se acabó el tiempo",
+  hostages_rescued: "Rehén rescatado",
+  hostages_not_rescued: "Se acabó el tiempo",
   ct_win: "T eliminados",
   terrorists_win: "CT eliminados",
   terrorists_surrender: "Los T se rindieron",

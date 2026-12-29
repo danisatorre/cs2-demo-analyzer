@@ -176,6 +176,54 @@ def thin_trajectories(points: pl.DataFrame, every: int) -> pl.DataFrame:
     )
 
 
+def released(throws: pl.DataFrame, flights: pl.DataFrame, delay: int) -> pl.DataFrame:
+    """Quita los lanzamientos cuya granada no llegó a salir porque el jugador murió en ese instante.
+
+    ``flights`` lleva el inicio (``start_tick``) de cada granada, unos ticks después de lanzarla.
+    """
+    keys = ["player_id", "type"]
+    starts = flights.select(*keys, pl.col("start_tick").cast(pl.Int64)).unique().sort("start_tick")
+    return (
+        throws.with_columns(_tick=pl.col("tick").cast(pl.Int64))
+        .sort("_tick")
+        .join_asof(
+            starts,
+            left_on="_tick",
+            right_on="start_tick",
+            by=keys,
+            strategy="forward",
+            tolerance=delay,
+            coalesce=False,
+            check_sortedness=False,
+        )
+        .filter(pl.col("start_tick").is_not_null())
+        .drop("_tick", "start_tick")
+    )
+
+
+def hostage_events(carried: pl.DataFrame, rescues: list[int], delay: int) -> pl.DataFrame:
+    """Cuándo recoge, suelta o rescata un rehén cada jugador.
+
+    ``carried`` dice qué rehén (``hostage``) lleva cada jugador en cada tick, o null si ninguno.
+    Al morir o acabar la ronda el juego puede dejar el último valor: ahí no hay evento.
+    """
+    previous = pl.col("hostage").shift(1).over("player_id")
+    rescued = pl.any_horizontal(pl.lit(False), *((pl.col("tick") - tick).abs() <= delay for tick in rescues))
+    return (
+        carried.sort("tick")
+        .with_columns(_previous=previous)
+        .filter(pl.col("hostage").ne_missing(pl.col("_previous")))
+        .with_columns(
+            event=pl.when(pl.col("hostage").is_not_null())
+            .then(pl.lit("hostage_pickup"))
+            .when(rescued)
+            .then(pl.lit("hostage_rescue"))
+            .otherwise(pl.lit("hostage_drop"))
+        )
+        .drop("_previous")
+    )
+
+
 def late_purchases(samples: pl.DataFrame, kills: pl.DataFrame, reward_delay: int) -> pl.DataFrame:
     """Gasto neto (``spent``) por jugador y ronda en las muestras de dinero dadas.
 

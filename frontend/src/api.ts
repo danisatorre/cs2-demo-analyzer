@@ -221,8 +221,10 @@ export interface Effect {
   radius: number;
 }
 
+/** Bomba o rehenes. */
 export interface BombEvent {
   event: string;
+  player_id: string | null;
   site: string | null;
   u: number;
   v: number;

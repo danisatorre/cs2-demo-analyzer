@@ -73,6 +73,7 @@ THROWS = {
     "side": pl.String,
     "type": pl.String,  # flash, he, smoke, molotov, decoy
 }
+# Bomba y, en los mapas cs_, rehenes (hostage_pickup, hostage_drop, hostage_rescue).
 BOMB = {
     "round": pl.Int32,
     "tick": pl.Int32,

@@ -43,7 +43,8 @@ registra la propia demo).
 
 ## Granadas
 
-- **Lanzamientos:** disparos registrados de cada granada. Molotov e incendiaria van juntas.
+- **Lanzamientos:** granadas que salieron de la mano. Si el jugador muere en el instante de lanzarla, no cuenta.
+  Molotov e incendiaria van juntas.
 - **Flashes útiles:** las que cegaron al menos a un rival.
 - **Daño:** a rivales, limitado a la vida que quedaba. El fuego va aparte de la HE y cuenta aunque su autor ya haya
   muerto.
@@ -62,6 +63,8 @@ registra la propia demo).
   mira: en el momento de cada kill se desvía del rival menos de 1° de mediana en las 4 demos probadas.
 - **Granadas:** recorrido, lugar y duración salen de la demo. El tamaño dibujado del humo, el fuego y las explosiones
   es aproximado, porque la demo no da su forma.
+- **Rehenes:** quién recoge, suelta o rescata a uno se deduce de qué rehén lleva cada jugador. Los rehenes que nadie
+  lleva no se dibujan.
 - **No se muestran** los disparos.
 
 ## Mapa

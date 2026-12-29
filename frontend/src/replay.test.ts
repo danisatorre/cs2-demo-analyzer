@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { BombEvent, Flight, Track } from "./api";
-import { bombAt, flightAt, indexAt, lastPlace, mixAngle, poseAt } from "./replay";
+import { bombAt, carriesHostage, flightAt, indexAt, lastPlace, mixAngle, poseAt } from "./replay";
 
 const track = (u: (number | null)[]): Track => ({
   player_id: "a",
@@ -50,6 +50,7 @@ test("la granada solo existe mientras vuela", () => {
 
 test("la bomba pasa de mano, cae, se planta y se desactiva", () => {
   const event = (time: number, name: string): BombEvent => ({
+    player_id: null,
     time, event: name, site: null, u: time, v: 0, level: "upper",
   });
   const events = [
@@ -61,4 +62,13 @@ test("la bomba pasa de mano, cae, se planta y se desactiva", () => {
   ]);
   const defused = bombAt(events, 9);
   expect(defused.status === "defused" && defused.place.u).toBe(4);
+});
+
+test("un jugador lleva al rehén hasta que lo suelta o lo rescata", () => {
+  const event = (time: number, name: string, player_id: string): BombEvent => ({
+    event: name, player_id, site: null, u: 0, v: 0, level: "upper", time,
+  });
+  const events = [event(1, "hostage_pickup", "a"), event(2, "pickup", "a"), event(3, "hostage_rescue", "a")];
+  expect([0, 1, 2.5, 3].map((t) => carriesHostage(events, "a", t))).toEqual([false, true, true, false]);
+  expect(carriesHostage(events, "b", 2)).toBe(false);
 });

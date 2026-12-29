@@ -21,9 +21,11 @@ from .normalize import (
     estimate_played_at,
     fill_authors,
     fill_sides,
+    hostage_events,
     late_purchases,
     player_id_expr,
     player_slots,
+    released,
     side_expr,
     thin_trajectories,
 )
@@ -41,6 +43,8 @@ _THROW_TYPES = {
 }
 # Recibe la etapa y la fracción completada. awpy no informa del avance dentro de cada etapa.
 Progress = Callable[[str, float], None]
+_CARRIED_HOSTAGE = "m_pHostageServices.m_hCarriedHostage"
+_NO_ENTITY = 0xFFFFFF
 _STATS = "m_pActionTrackingServices.m_matchStats."
 
 
@@ -161,12 +165,38 @@ def _throws(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
         player_id=player_id_expr("steamid", "name"),
         side=side_expr("side"),
     )
+    flights = demo.grenades.select(
+        "start_tick",
+        player_id=player_id_expr("thrower_steamid", "thrower_name"),
+        type=pl.col("type").replace("flashbang", "flash"),
+    )
+    frame = released(frame, flights, round(demo.tick_rate / 2))
     return _shape(assign_round(frame, rounds), model.THROWS)
 
 
 def _bomb(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
     frame = demo.bomb.with_columns(player_id=player_id_expr("steamid", "name"), site=pl.col("bombsite"))
-    return _shape(assign_round(frame, rounds), model.BOMB)
+    events = _shape(assign_round(frame, rounds), model.BOMB)
+    if demo.header["map_name"].startswith("cs_"):
+        events = pl.concat([events, _hostages(demo, rounds)]).sort("tick")
+    return events
+
+
+def _hostages(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    """awpy no da eventos de rehenes: se deducen del rehén que lleva cada jugador."""
+    ticks = demo.ticks(["name", "X", "Y", "Z", _CARRIED_HOSTAGE])
+    carried = ticks.select(
+        "tick",
+        x="X",
+        y="Y",
+        z="Z",
+        player_id=player_id_expr("steamid", "name"),
+        hostage=pl.when(pl.col(_CARRIED_HOSTAGE) != _NO_ENTITY).then(pl.col(_CARRIED_HOSTAGE)),
+        site=pl.lit(None, pl.String),
+    ).filter(pl.col("player_id").is_not_null())
+    rescues = demo.events["hostage_rescued"]["tick"].to_list() if "hostage_rescued" in demo.events.names else []
+    events = hostage_events(carried, rescues, round(demo.tick_rate / 4))
+    return _shape(assign_round(events, rounds), model.BOMB)
 
 
 def _trajectories(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:

@@ -79,9 +79,26 @@ def test_every_throw_has_its_path_and_effect(path):
     effects = match.effects
     assert (effects["end_tick"] >= effects["tick"]).all()
     for kind in ("he", "flash", "smoke"):
-        assert effects.filter(type=kind).height == thrown.filter(type=kind)["len"].sum(), kind
+        missing = thrown.filter(type=kind)["len"].sum() - effects.filter(type=kind).height
+        # Un humo que sale del mapa cae sin fin y no llega a estallar.
+        lost = match.trajectories.filter((pl.col("type") == kind) & (pl.col("z") < -2000))["grenade"].n_unique()
+        assert missing == (lost if kind == "smoke" else 0), kind
     # Un molotov puede apagarse en el aire o dentro de un humo sin llegar a arder.
     assert effects.filter(type="molotov").height <= thrown.filter(type="molotov")["len"].sum()
+
+
+@each_demo
+def test_hostages_appear_only_in_hostage_maps(path):
+    match = parsed(path)
+    hostages = match.bomb.filter(pl.col("event").str.starts_with("hostage_"))
+    if not match.info.map_name.startswith("cs_"):
+        assert hostages.is_empty()
+        return
+    assert match.bomb.height == hostages.height
+    sides = hostages.join(match.round_players, on=["round", "player_id"], how="left")["side"]
+    assert set(sides) <= {"CT"}
+    won = set(match.rounds.filter(reason="hostages_rescued")["round"])
+    assert won <= set(hostages.filter(event="hostage_rescue")["round"])
 
 
 @each_demo

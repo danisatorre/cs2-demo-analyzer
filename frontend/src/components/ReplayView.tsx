@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { Effect, GrenadeType, Level, MatchPlayer, Replay, Round, Side, Team, Track } from "../api";
 import { clock } from "../format";
-import { bombAt, flightAt, indexAt, lastPlace, type Place, poseAt } from "../replay";
+import { bombAt, carriesHostage, flightAt, indexAt, lastPlace, type Place, poseAt } from "../replay";
 import { LEVEL_NAMES, RadarFrame } from "./RadarFrame";
 import { type Live, RoundEvents, RoundTeams } from "./RoundPanel";
 
@@ -231,6 +231,14 @@ function Person({ track, replay, time, level, chosen }: PersonProps & { chosen: 
       <circle r={12} />
       {blind > 0 && <circle r={12} className="blinded" opacity={0.35 + 0.65 * blind} />}
       {carries && <rect className="carried" x={-5} y={-4} width={10} height={8} rx={2} />}
+      {carriesHostage(replay.bomb, track.player_id, time) && (
+        <g className="hostage" transform="translate(0 -26)">
+          <rect x={-30} y={-10} width={60} height={20} rx={4} />
+          <text y={6} textAnchor="middle">
+            Rehén
+          </text>
+        </g>
+      )}
       <text y={31} textAnchor="middle">
         {track.name}
       </text>

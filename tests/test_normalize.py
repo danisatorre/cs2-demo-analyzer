@@ -12,9 +12,11 @@ from cs2da.parser.normalize import (
     estimate_played_at,
     fill_authors,
     fill_sides,
+    hostage_events,
     late_purchases,
     player_id_expr,
     player_slots,
+    released,
 )
 
 
@@ -176,3 +178,31 @@ def test_late_purchases_subtract_refunds_but_not_kill_rewards():
     kills = pl.DataFrame({"tick": [5, 6], "attacker_id": ["b", None]})
     result = late_purchases(samples, kills, 16)
     assert dict(result.select("player_id", "spent").iter_rows()) == {"a": 2700, "b": 650, "c": 0}
+
+
+def test_grenade_that_never_left_the_hand_is_not_a_throw():
+    throws = pl.DataFrame({"tick": [100, 200, 300], "player_id": ["a", "a", "b"], "type": ["he", "he", "he"]})
+    flights = pl.DataFrame({"start_tick": [106, 306, 306], "player_id": ["a", "a", "b"], "type": ["he", "he", "he"]})
+    assert released(throws, flights, 32)["tick"].to_list() == [100, 300]
+
+
+def _carried(player, *hostages):
+    return [{"tick": 10 * i, "player_id": player, "hostage": h} for i, h in enumerate(hostages)]
+
+
+def test_hostage_is_picked_up_dropped_and_rescued():
+    rows = _carried("a", None, 5, None, 5, 5, None) + _carried("b", None, None, 7, 7, 7, 7)
+    frame = pl.DataFrame(rows, schema_overrides={"hostage": pl.Int64})
+    events = hostage_events(frame, [50], 4).select("player_id", "tick", "event").sort("player_id", "tick").rows()
+    assert events == [
+        ("a", 10, "hostage_pickup"),
+        ("a", 20, "hostage_drop"),
+        ("a", 30, "hostage_pickup"),
+        ("a", 50, "hostage_rescue"),
+        ("b", 20, "hostage_pickup"),  # murió con él: no hay más eventos
+    ]
+
+
+def test_hostages_without_any_rescue():
+    events = hostage_events(pl.DataFrame(_carried("a", None, 5, None), schema_overrides={"hostage": pl.Int64}), [], 4)
+    assert events["event"].to_list() == ["hostage_pickup", "hostage_drop"]

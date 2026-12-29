@@ -65,6 +65,14 @@ export function RoundTeams({ round, player, names, teamNames, live }: TeamsProps
 
 const held = (weapon: string | null) => (weapon ? weaponName(weapon.replace(/^weapon_/, "")) : "sin arma");
 
+const OBJECTIVES: Record<string, { text: string; side: "CT" | "T" }> = {
+  finish_plant: { text: "plantó la bomba", side: "T" },
+  defuse: { text: "desactivó la bomba", side: "CT" },
+  hostage_pickup: { text: "recogió a un rehén", side: "CT" },
+  hostage_drop: { text: "soltó al rehén", side: "CT" },
+  hostage_rescue: { text: "rescató a un rehén", side: "CT" },
+};
+
 interface EventsProps {
   round: Round;
   names: Map<string, string>;
@@ -77,16 +85,14 @@ export function RoundEvents({ round, names, time, onSeek }: EventsProps) {
   const name = (id: string | null) => (id && names.get(id)) || "Alguien";
   const events = [
     ...round.kills.map((k) => ({ second: k.second, side: k.attacker_side, title: killTitle(k, name), detail: killDetail(k, name) })),
-    ...round.bomb
-      .filter((b) => b.event === "finish_plant" || b.event === "defuse")
-      .map((b) => ({
-        second: b.second,
-        side: b.event === "defuse" ? ("CT" as const) : ("T" as const),
-        title: b.event === "defuse" ? `${name(b.player_id)} desactivó la bomba` : `${name(b.player_id)} plantó la bomba`,
-        detail: b.event === "finish_plant" && b.site ? `Zona ${b.site}` : "",
-      })),
+    ...round.bomb.flatMap((b) => {
+      const what = OBJECTIVES[b.event];
+      if (!what) return [];
+      const title = `${name(b.player_id)} ${what.text}`;
+      return [{ second: b.second, side: what.side, title, detail: b.event === "finish_plant" && b.site ? `Zona ${b.site}` : "" }];
+    }),
   ].sort((a, b) => a.second - b.second);
-  if (events.length === 0) return <p className="muted">Sin kills ni bomba en esta ronda.</p>;
+  if (events.length === 0) return <p className="muted">Sin kills ni objetivos en esta ronda.</p>;
   return (
     <ol className="timeline" aria-label="Qué pasó">
       {events.map((e, i) => {
