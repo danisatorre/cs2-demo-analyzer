@@ -26,6 +26,10 @@ class DataPaths:
         return self.root / "positions"
 
     @property
+    def maps(self) -> Path:
+        return self.root / "maps"
+
+    @property
     def log(self) -> Path:
         return self.root / "errores.log"
 

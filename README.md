@@ -2,7 +2,7 @@
 
 Analiza demos (`.dem`) de Counter-Strike 2 para ver en qué fallas. Solo lee archivos: nunca interactúa con el juego.
 
-> En desarrollo. Fase 3 de 7: ventana de escritorio, importación, resumen y duelos.
+> En desarrollo. Fase 4 de 7: mapas de calor y granadas.
 
 ## Uso
 
@@ -16,6 +16,9 @@ uv run cs2da-app
 ```
 
 Arrastra a la ventana una o varias demos, o una carpeta, y elige quién eres.
+
+La primera vez que abras la pestaña **Mapa** se descargan los radares (unos 3 MB). Es lo único que necesita internet.
+Vienen de [awpy-data](https://github.com/pnxenopoulos/awpy-data), son propiedad de Valve y no se incluyen aquí.
 
 ### Consola y tests
 

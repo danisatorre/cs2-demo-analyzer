@@ -5,6 +5,7 @@ import pytest
 from builders import hit, kill, make_match, throw
 from fake_workers import scripted
 from fastapi.testclient import TestClient
+from test_maps import install
 
 from cs2da.api.app import create_app
 from cs2da.db import connect, store
@@ -53,7 +54,7 @@ def test_every_route_needs_the_token(paths):
     assert len(routes) >= 9
     with TestClient(app, base_url="http://127.0.0.1") as client:
         for path, methods in routes:
-            url = path.replace("{match_id}", "1").replace("{job_id}", "1")
+            url = path.replace("{match_id}", "1").replace("{job_id}", "1").replace("{map_name}", "de_x")
             for method in methods:
                 assert client.request(method, url).status_code == 401, (method, url)
         assert client.get("/api/matches", headers={"X-Token": "otro"}).status_code == 401
@@ -102,6 +103,22 @@ def test_match_details(client, match_id):
     assert [r["winner"] for r in rounds] == ["T", "CT"]
     assert rounds[0]["economy"]["T"] == {"equipment_value": 20000, "money": 5000, "players": 5}
     assert rounds[0]["kills"][0]["second"] == 1.0
+
+
+def test_heatmap_needs_the_radar_first(client, match_id, paths):
+    url = f"/api/matches/{match_id}/heatmap"
+    assert client.get(url, params={"player": "t1"}).json()["radar"] is None
+    assert client.get("/api/maps/de_test/upper.png").status_code == 404
+    install(paths)
+    found = client.get(url, params={"player": "t1"}).json()
+    assert found["radar"] == {"map_name": "de_test", "levels": ["upper"]}
+    assert client.get("/api/maps/de_test/upper.png").content == b"png"
+    assert client.get("/api/maps/de_test/lower.png").status_code == 404
+    assert client.get("/api/maps/..%5Cx/upper.png").status_code in (404, 422)
+    assert client.get(url, params={"player": "x"}).status_code == 404
+    for file in paths.positions.iterdir():
+        file.unlink()
+    assert client.get(url, params={"player": "t1"}).status_code == 409
 
 
 def test_date_can_be_corrected_and_needs_a_time_zone(client, match_id):

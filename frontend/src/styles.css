@@ -555,3 +555,154 @@ dialog::backdrop {
     transition: none !important;
   }
 }
+
+/* Mapa */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+.segments {
+  display: flex;
+}
+.segments button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.segments button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.segments button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.segments [aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+  font-weight: 650;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.map-layout {
+  display: grid;
+  /* El radar entero debe caber en la ventana junto a la cabecera y los filtros. */
+  --map: max(34rem, calc(100vh - 27rem));
+  grid-template-columns: minmax(0, var(--map)) minmax(20rem, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.radars {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+}
+.map-layout:has(.two) {
+  grid-template-columns: minmax(0, 1fr) 20rem;
+}
+.radars.two {
+  grid-template-columns: 1fr 1fr;
+}
+.radar {
+  width: 100%;
+  max-width: var(--map);
+  margin: 0;
+}
+.radar figcaption {
+  margin-bottom: 0.4rem;
+  color: var(--muted);
+}
+.radar-stack {
+  position: relative;
+  aspect-ratio: 1;
+  background: var(--surface);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.radar-stack > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.radar text {
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 5;
+  paint-order: stroke;
+  font-size: 18px;
+  font-weight: 650;
+}
+.mark-kill {
+  fill: var(--won);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.mark-death path {
+  fill: none;
+  stroke: var(--lost);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.mark-death .halo {
+  stroke: var(--ground);
+  stroke-width: 9;
+}
+.rival {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.sight {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.map-layout aside {
+  display: grid;
+  gap: 1rem;
+}
+.map-legend {
+  display: grid;
+  gap: 0.4rem;
+}
+.shape {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: -0.25rem;
+}
+.ramp {
+  display: block;
+  height: 0.75rem;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #682e9c40, #682e9c 12%, #ac54d6 50%, #f6d6ff);
+}
+.ramp-ends {
+  display: flex;
+  justify-content: space-between;
+}
+.events {
+  max-height: max(20rem, calc(100vh - 35rem));
+  overflow-y: auto;
+}
+.events button {
+  display: flex;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  background: none;
+  border-color: transparent;
+  text-align: left;
+  cursor: default;
+}
+.events [data-focus="true"] {
+  background: var(--raised);
+}
+@media (max-width: 1100px) {
+  .map-layout,
+  .map-layout:has(.two) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -11,18 +11,22 @@ from typing import Annotated
 
 import polars as pl
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, Security
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse
 from fastapi.security import APIKeyHeader
 from pydantic import AwareDatetime, BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 
+from .. import maps
 from ..db import connect, migrate, store
 from ..importer import ImportQueue
-from ..metrics import duel_record, duels, summarize, utility
+from ..metrics import duel_record, duels, heatmap, summarize, utility
 from ..parser.model import ParsedMatch
 from ..paths import DataPaths
 
 _ME = "me"
+MapName = Annotated[str, PathParam(pattern=r"^[a-z0-9_]+$")]
 WEB = Path(__file__).parent.parent / "web"
 
 
@@ -173,7 +177,51 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
 
     @app.get("/api/matches/{match_id}/utility")
     def get_utility(match: Match) -> list[dict]:
-        return utility(match).to_dicts()
+        """Granadas de cada jugador, en conjunto y por bando."""
+        sides: dict[str, dict] = {}
+        for row in utility(match, by=("player_id", "side")).to_dicts():
+            sides.setdefault(row.pop("player_id"), {})[row.pop("side")] = row
+        return [row | {"sides": sides[row["player_id"]]} for row in utility(match).to_dicts()]
+
+    @app.get("/api/matches/{match_id}/heatmap")
+    def get_heatmap(match: Match, player: Annotated[str, Query(description="SteamID64")]) -> dict:
+        """Puntos sobre el radar. ``radar`` es null si aún no se ha descargado."""
+        names = _names_with(match, player)
+        radar = maps.find_radar(paths, match.info.map_name)
+        if radar is None:
+            return {"radar": None, "events": [], "positions": {}}
+        try:
+            sampled = store.load_positions(paths, match, player)
+        except FileNotFoundError:
+            raise HTTPException(
+                409, "Falta el archivo de posiciones. Borra el análisis y vuelve a importar la demo."
+            ) from None
+        events = heatmap.events(match, player, radar).to_dicts()
+        return {
+            "radar": {"map_name": radar.map_name, "levels": radar.levels},
+            "events": [event | {"rival": names.get(event["rival_id"])} for event in events],
+            # Por columnas: son miles de puntos y así ocupan mucho menos.
+            "positions": heatmap.positions(match, sampled, player, radar).to_dict(as_series=False),
+            "positions_per_second": heatmap.POSITIONS_PER_SECOND,
+        }
+
+    # --- radares ---
+
+    @app.post("/api/maps/{map_name}/download")
+    def download_map(map_name: MapName) -> dict:
+        """Descarga los radares de todos los mapas. Es lo único de la aplicación que usa internet."""
+        try:
+            radar = maps.download(paths, map_name)
+        except maps.DownloadError as error:
+            raise HTTPException(502, str(error)) from error
+        return {"map_name": radar.map_name, "levels": radar.levels}
+
+    @app.get("/api/maps/{map_name}/{level}.png")
+    def get_radar(map_name: MapName, level: str) -> FileResponse:
+        radar = maps.find_radar(paths, map_name)
+        if radar is None or level not in radar.images:
+            raise HTTPException(404, "El radar no está descargado.")
+        return FileResponse(radar.images[level], media_type="image/png")
 
     @app.get("/api/matches/{match_id}/rounds")
     def get_rounds(match: Match) -> list[dict]:

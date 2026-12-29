@@ -1,7 +1,8 @@
 import type { MatchDetail, MatchPlayer, Team, Totals } from "../api";
+import { SideTable, type SideRow } from "../components/SideTable";
 import { fraction, multikills, oneDecimal, percent } from "../format";
 
-const ROWS: [label: string, help: string, value: (t: Totals) => string | number][] = [
+const ROWS: SideRow<Totals>[] = [
   ["Kills / muertes / asistencias", "", (t) => `${t.kills} / ${t.deaths} / ${t.assists}`],
   ["ADR", "Daño a rivales por ronda jugada", (t) => oneDecimal(t.adr)],
   ["KAST", "Rondas con kill, asistencia, supervivencia o muerte vengada", (t) => percent(t.kast)],
@@ -24,38 +25,11 @@ interface Props {
 
 export function Summary({ match, player, teamNames, onPick }: Props) {
   const order: Team[] = match.player_team === "B" ? ["B", "A"] : ["A", "B"];
-  const { CT, T } = player.sides;
   return (
     <div className="summary">
       <section>
         <h2>{player.name}</h2>
-        <table className="by-side">
-          <thead>
-            <tr>
-              <th />
-              <th className="num">Total</th>
-              <th className="num">
-                <i className="key ct" /> CT
-              </th>
-              <th className="num">
-                <i className="key t" /> T
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map(([label, help, value]) => (
-              <tr key={label}>
-                <th scope="row">
-                  {label}
-                  {help && <small>{help}</small>}
-                </th>
-                <td className="num total">{value(player)}</td>
-                <td className="num">{CT ? value(CT) : "–"}</td>
-                <td className="num">{T ? value(T) : "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <SideTable rows={ROWS} total={player} sides={player.sides} />
       </section>
       <section>
         <h2>Marcador</h2>

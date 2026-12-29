@@ -9,6 +9,7 @@ demo .dem → parser/ → metrics/ → db/ → api/ → frontend/ (React), dentr
 | --- | --- |
 | `parser/` | Único que usa awpy. Convierte una demo en `ParsedMatch`, con rondas limpias y SteamID como texto. |
 | `metrics/` | Funciones puras sobre `ParsedMatch`. Definiciones en [metricas.md](metricas.md). |
+| `maps/` | Descarga de radares y paso de coordenadas del juego a la imagen, con sus dos niveles. |
 | `db/` | Esquema, migraciones y consultas SQLite. |
 | `importer/` | Cola de importación y proceso de análisis. |
 | `api/` | FastAPI en 127.0.0.1. No calcula nada. También sirve la interfaz compilada (`src/cs2da/web`). |
@@ -21,6 +22,7 @@ Están en `%LOCALAPPDATA%\CS2DemoAnalyzer` (o en la carpeta que indique `CS2DA_D
 
 - `analyzer.db`: partidas, eventos, métricas por ronda, ajustes y cola.
 - `positions/<sha256>.parquet`: posiciones a 8 muestras por segundo, alrededor de 1 MB por partida.
+- `maps/`: radares y calibración, descargados una vez de awpy-data.
 - `errores.log`: detalle de los errores inesperados al importar.
 
 La versión del esquema está en `PRAGMA user_version`. Las migraciones publicadas no se editan: se añade otra.

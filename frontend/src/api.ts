@@ -90,6 +90,62 @@ export interface Duels {
   duels: Duel[];
 }
 
+export interface UtilityTotals {
+  flash_thrown: number;
+  he_thrown: number;
+  smoke_thrown: number;
+  molotov_thrown: number;
+  decoy_thrown: number;
+  he_damage: number;
+  fire_damage: number;
+  effective_flashes: number;
+  enemies_flashed: number;
+  enemy_blind_s: number;
+  mates_flashed: number;
+  mate_blind_s: number;
+  self_flashed: number;
+  self_blind_s: number;
+}
+
+export type PlayerUtility = UtilityTotals & { player_id: string; sides: Partial<Record<Side, UtilityTotals>> };
+
+export type Level = "upper" | "lower";
+
+export interface MapEvent {
+  kind: "kill" | "death";
+  round: number;
+  tick: number;
+  second: number;
+  side: Side;
+  weapon: string;
+  headshot: boolean;
+  u: number;
+  v: number;
+  level: Level;
+  rival: string | null;
+  rival_u: number | null;
+  rival_v: number | null;
+  rival_level: Level | null;
+  distance_m: number | null;
+}
+
+/** Una lista por columna; la posición i de todas describe el mismo punto. */
+export interface MapPositions {
+  round: number[];
+  side: Side[];
+  weapon: (string | null)[];
+  u: number[];
+  v: number[];
+  level: Level[];
+}
+
+export interface Heatmap {
+  radar: { map_name: string; levels: Level[] } | null;
+  events: MapEvent[];
+  positions: MapPositions;
+  positions_per_second: number;
+}
+
 export interface ImportResult {
   accepted: Job[];
   rejected: { path: string; reason: string }[];
@@ -109,7 +165,7 @@ function readToken(): string {
   return received ?? sessionStorage.getItem("token") ?? "";
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -124,7 +180,26 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     const detail = await response.json().then((d) => d.detail, () => null);
     throw new Error(typeof detail === "string" ? detail : `Error ${response.status} al hablar con la aplicación.`);
   }
+  return response;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await send(method, path, body);
   return response.status === 204 ? (undefined as T) : response.json();
+}
+
+const radars = new Map<string, Promise<string>>();
+
+/** Imagen del radar como URL local: una etiqueta <img> no puede enviar el token. */
+export function radarImage(map: string, level: Level): Promise<string> {
+  const path = `/maps/${map}/${level}.png`;
+  let image = radars.get(path);
+  if (!image) {
+    image = send("GET", path).then(async (response) => URL.createObjectURL(await response.blob()));
+    image.catch(() => radars.delete(path));
+    radars.set(path, image);
+  }
+  return image;
 }
 
 export const api = {
@@ -132,6 +207,10 @@ export const api = {
   match: (id: number) => request<MatchDetail>("GET", `/matches/${id}`),
   duels: (id: number, player: string) =>
     request<Duels>("GET", `/matches/${id}/duels?player=${encodeURIComponent(player)}`),
+  utility: (id: number) => request<PlayerUtility[]>("GET", `/matches/${id}/utility`),
+  heatmap: (id: number, player: string) =>
+    request<Heatmap>("GET", `/matches/${id}/heatmap?player=${encodeURIComponent(player)}`),
+  downloadMap: (map: string) => request<unknown>("POST", `/maps/${map}/download`),
   setDate: (id: number, date: Date) => request<Match>("PATCH", `/matches/${id}`, { played_at: date.toISOString() }),
   deleteMatch: (id: number) => request<void>("DELETE", `/matches/${id}`),
   players: () => request<Player[]>("GET", "/players"),

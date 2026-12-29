@@ -146,6 +146,14 @@ def load_match(connection: sqlite3.Connection, match_id: int) -> model.ParsedMat
     )
 
 
+def load_positions(paths: DataPaths, match: model.ParsedMatch, player_id: str) -> pl.DataFrame:
+    """Posiciones guardadas de un jugador. Lanza FileNotFoundError si se ha borrado el archivo."""
+    file = paths.positions_file(match.info.sha256)
+    if not file.is_file():
+        raise FileNotFoundError(file)
+    return pl.scan_parquet(file).filter(pl.col("player_id") == player_id).collect()
+
+
 def load_player_rounds(
     connection: sqlite3.Connection, *, match_id: int | None = None, player_id: str | None = None
 ) -> pl.DataFrame:

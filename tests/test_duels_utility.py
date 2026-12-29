@@ -58,3 +58,18 @@ def test_utility_separates_enemies_mates_and_self():
 def test_player_without_grenades_has_zeros():
     result = utility(make_match()).row(by_predicate=pl.col("player_id") == "c3", named=True)
     assert all(value == 0 for key, value in result.items() if key != "player_id")
+
+
+def test_effective_flashes_count_each_grenade_once():
+    first, second, team_only = (blind("t1", "c1", 1.0) | {"tick": tick} for tick in (10, 20, 30))
+    match = make_match(
+        blinds=[first, first | {"victim_id": "c2"}, second, team_only | {"victim_id": "t2", "victim_side": "T"}]
+    )
+    result = utility(match).row(by_predicate=pl.col("player_id") == "t1", named=True)
+    assert (result["effective_flashes"], result["enemies_flashed"], result["mates_flashed"]) == (2, 3, 1)
+
+
+def test_utility_by_side_adds_up():
+    match = make_match(throws=[throw("t1", "flash")], blinds=[blind("t1", "c1", 2.0)])
+    rows = utility(match, by=("player_id", "side")).filter(pl.col("player_id") == "t1").to_dicts()
+    assert [(r["side"], r["flash_thrown"], r["enemies_flashed"]) for r in rows] == [("T", 1, 1)]

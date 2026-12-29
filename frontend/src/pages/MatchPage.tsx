@@ -5,13 +5,22 @@ import { Notice } from "../components/Notice";
 import { localInputValue, mapName, RESULT, score, shortDate, shortTime } from "../format";
 import { useLoad } from "../hooks";
 import { Duels } from "./Duels";
+import { MapView } from "./MapView";
 import { Summary } from "./Summary";
+import { Utility } from "./Utility";
 
 const DATE_NOTE = {
   match_id: "estimada a partir del nombre de la demo",
   file: "la del archivo, puede no ser la de la partida",
   manual: "corregida por ti",
 };
+
+const TABS = [
+  ["", "Resumen"],
+  ["duelos", "Duelos"],
+  ["mapa", "Mapa"],
+  ["granadas", "Granadas"],
+] as const;
 
 interface Props {
   id: number;
@@ -66,12 +75,11 @@ export function MatchPage({ id, tab, me, onChanged }: Props) {
 
       <div className="toolbar">
         <nav className="tabs" aria-label="Secciones de la partida">
-          <a href={`#/partidas/${id}`} aria-current={tab ? undefined : "page"}>
-            Resumen
-          </a>
-          <a href={`#/partidas/${id}/duelos`} aria-current={tab === "duelos" ? "page" : undefined}>
-            Duelos
-          </a>
+          {TABS.map(([path, label]) => (
+            <a key={path} href={`#/partidas/${id}/${path}`} aria-current={path === (tab ?? "") ? "page" : undefined}>
+              {label}
+            </a>
+          ))}
         </nav>
         <label>
           Jugador
@@ -94,6 +102,10 @@ export function MatchPage({ id, tab, me, onChanged }: Props) {
 
       {tab === "duelos" ? (
         <Duels matchId={id} player={player} players={players} />
+      ) : tab === "mapa" ? (
+        <MapView match={match} player={player} />
+      ) : tab === "granadas" ? (
+        <Utility match={match} player={player} teamNames={teamNames} onPick={setChosen} />
       ) : (
         <Summary match={match} player={player} teamNames={teamNames} onPick={setChosen} />
       )}

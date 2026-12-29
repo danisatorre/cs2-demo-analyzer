@@ -44,9 +44,18 @@ registra la propia demo).
 ## Granadas
 
 - **Lanzamientos:** disparos registrados de cada granada. Molotov e incendiaria van juntas.
+- **Flashes útiles:** las que cegaron al menos a un rival.
 - **Daño:** a rivales, limitado a la vida que quedaba. El fuego va aparte de la HE.
 - **Cegados:** cada vez que una flash ciega a alguien, por breve que sea. La duración es la inicial del efecto.
   Rivales, compañeros y uno mismo se cuentan por separado.
+
+## Mapa
+
+- **Kills y muertes:** la marca es la posición del jugador elegido; al señalarla aparece la del rival.
+- **Posiciones:** 2 muestras por segundo con vida, desde que acaba la compra hasta que se decide la ronda. El color
+  indica tiempo. El tono más claro empieza en el percentil 99,5 para que un punto muy repetido no apague el resto.
+- **Filtro de arma:** en posiciones es la que se llevaba en la mano; en kills y muertes, la que mató.
+- **Dos niveles:** en Nuke, Vertigo y Train se separan por la altura que indica la calibración del propio mapa.
 
 ## Contraste con el juego
 
@@ -64,7 +73,7 @@ parser (`demoparser2`). Resultado con 3 partidas (30 jugadores):
 
 ## Limitaciones conocidas
 
-- **Sin demo real para comprobarlo:** prórrogas, bots, reinicios y jugadores que controlan un bot. Los tres primeros
-  tienen tests sintéticos; el último no está tratado.
+- **Sin demo real para comprobarlo:** prórrogas, bots, reinicios, mapas de dos niveles y jugadores que controlan un
+  bot. Todos tienen tests sintéticos menos el último, que no está tratado.
 - **Fecha:** la demo no la incluye. En las demos oficiales se estima con el ID del nombre del archivo (relación
   observada y correcta en las 3 partidas comprobadas, pero no documentada por Valve); en las demás se usa la fecha del archivo.
