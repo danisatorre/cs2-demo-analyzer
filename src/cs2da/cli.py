@@ -118,7 +118,10 @@ def print_comparison(match: ParsedMatch, counters: pl.DataFrame) -> None:
     print("\nDiferencia con los contadores del juego (0 = igual)")
     table(
         ["Jugador", "K", "D", "A", "HS", "Daño", "Daño util.", "Cegados"],
-        [[names[r["player_id"]], *(r[c] for c in COMPARED)] for r in compare(match, counters).iter_rows(named=True)],
+        [
+            [names[r["player_id"]], *("–" if r[c] is None else r[c] for c in COMPARED)]
+            for r in compare(match, counters).iter_rows(named=True)
+        ],
     )
 
 

@@ -30,7 +30,9 @@ def test_scoreboard_matches_the_game(path):
     assert difference["deaths"].is_in([0, -1]).all()
     assert difference["deaths"].sum() >= -1
     # El juego suma decimales y la demo registra enteros: nunca damos de más y falta muy poco.
+    # De quien abandona no hay contador de daño fiable y se queda fuera.
     rounds = parsed(path).rounds.height
+    assert difference["damage"].count() >= 6
     assert difference["damage"].is_between(-2 * rounds, 0).all()
 
 
@@ -40,7 +42,9 @@ def test_final_score_matches_an_independent_parser(path):
     match = parsed(path)
     end = match.rounds["end_tick"].max()
     ticks = demoparser2.DemoParser(str(path)).parse_ticks(["team_num", "team_rounds_total"], ticks=[end + 60])
-    official = {int(row.team_num): int(row.team_rounds_total) for row in ticks.itertuples()}
+    # Quien ha abandonado la partida ya no tiene equipo.
+    present = ticks.dropna(subset=["team_num"])
+    official = {int(row.team_num): int(row.team_rounds_total) for row in present.itertuples()}
     last = match.rounds.sort("round").row(-1, named=True)
     ct, t = last["ct_team"], "B" if last["ct_team"] == "A" else "A"
     assert (match.score[ct], match.score[t]) == (official[3], official[2])

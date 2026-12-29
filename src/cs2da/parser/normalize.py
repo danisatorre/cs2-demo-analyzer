@@ -111,6 +111,53 @@ def _other(team: str) -> str:
     return "B" if team == "A" else "A"
 
 
+def player_slots(frame: pl.DataFrame, events: pl.DataFrame) -> pl.DataFrame:
+    """Jugador que ocupa cada puesto del servidor (``slot``), deducido de los eventos ya resueltos.
+
+    Si un puesto ha tenido más de un ocupante no se puede saber cuál era, y se descarta.
+    """
+    if frame.height != events.height:
+        return pl.DataFrame(schema={"slot": pl.String, "steamid": pl.UInt64, "name": pl.String})
+    known = pl.concat(
+        pl.DataFrame({"slot": events[slot], "steamid": frame[f"{who}_steamid"], "name": frame[f"{who}_name"]})
+        for who, slot in (("attacker", "attacker"), ("victim", "userid"))
+    ).drop_nulls()
+    return (
+        known.group_by("slot")
+        .agg(pl.col("steamid").first(), pl.col("name").last(), n=pl.struct("steamid", "name").n_unique())
+        .filter(pl.col("n") == 1)
+        .drop("n")
+    )
+
+
+def fill_authors(frame: pl.DataFrame, events: pl.DataFrame, slots: pl.DataFrame) -> pl.DataFrame:
+    """Recupera el autor de los impactos que lo han perdido. ``events`` lleva las mismas filas que ``frame``."""
+    if frame.height != events.height or frame["tick"].to_list() != events["tick"].to_list():
+        return frame
+    return (
+        frame.with_columns(slot=events["attacker"])
+        .join(slots, on="slot", how="left", maintain_order="left")
+        .with_columns(
+            pl.when(pl.col("attacker_name").is_null())
+            .then(pl.col(column))
+            .otherwise(pl.col(f"attacker_{column}"))
+            .alias(f"attacker_{column}")
+            for column in ("steamid", "name")
+        )
+        .drop("slot", "steamid", "name")
+    )
+
+
+def fill_sides(events: pl.DataFrame, players: pl.DataFrame) -> pl.DataFrame:
+    """Bando de los autores recuperados: el que tenían en esa ronda."""
+    sides = players.select("round", attacker_id="player_id", _side="side")
+    return (
+        events.join(sides, on=["round", "attacker_id"], how="left", maintain_order="left")
+        .with_columns(attacker_side=pl.coalesce("attacker_side", "_side"))
+        .drop("_side")
+    )
+
+
 def cap_damage(hits: pl.DataFrame) -> pl.DataFrame:
     """Añade ``damage``: el daño del impacto limitado a la vida que le quedaba a la víctima."""
     health: dict[tuple, int] = {}

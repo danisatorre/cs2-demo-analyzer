@@ -15,7 +15,7 @@ from ..parser import model
 from ..paths import DataPaths
 
 # Súbela al cambiar lo que se extrae o cómo se calcula: marca las partidas que conviene reimportar.
-DATA_VERSION = 1
+DATA_VERSION = 2
 
 _EVENTS = {
     "kills": ("kills", model.KILLS),

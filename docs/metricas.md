@@ -45,9 +45,11 @@ registra la propia demo).
 
 - **Lanzamientos:** disparos registrados de cada granada. Molotov e incendiaria van juntas.
 - **Flashes útiles:** las que cegaron al menos a un rival.
-- **Daño:** a rivales, limitado a la vida que quedaba. El fuego va aparte de la HE.
+- **Daño:** a rivales, limitado a la vida que quedaba. El fuego va aparte de la HE y cuenta aunque su autor ya haya
+  muerto.
 - **Cegados:** cada vez que una flash ciega a alguien, por breve que sea. La duración es la inicial del efecto.
-  Rivales, compañeros y uno mismo se cuentan por separado.
+  Rivales, compañeros y uno mismo se cuentan por separado. Si la víctima ya estaba ciega por otra flash, la nueva
+  no cuenta: así no se suma dos veces la misma ceguera, pero una flash que solo la prolonga no sale como útil.
 
 ## Mapa
 
@@ -60,20 +62,21 @@ registra la propia demo).
 ## Contraste con el juego
 
 Los tests comparan cada demo de `./demos` con los contadores internos del juego y con el marcador que lee otro
-parser (`demoparser2`). Resultado con 3 partidas (30 jugadores):
+parser (`demoparser2`). Resultado con 4 partidas (40 jugadores):
 
 | Dato | Resultado | Motivo |
 | --- | --- | --- |
-| Marcador final | Igual en las 3 | |
-| Kills, asistencias, headshots | Iguales en los 30 | |
-| Muertes | Iguales en 29; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
-| Daño | Entre 2 y 25 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 1,5. |
+| Marcador final | Igual en las 4 | |
+| Kills, asistencias, headshots | Iguales en los 40 | |
+| Muertes | Iguales en 39; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
+| Daño | Entre 2 y 25 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 1,5. No se compara en los 3 jugadores que abandonaron: el juego les suma la última ronda cuando ya no se puede leer. |
 | Daño de granadas | Entre −8 y +3 puntos | No determinado del todo; en parte, el mismo redondeo. |
 | Rivales cegados | De −3 a +7 | El juego aplica un criterio propio que no se puede deducir de la demo. |
 
 ## Limitaciones conocidas
 
-- **Sin demo real para comprobarlo:** prórrogas, bots, reinicios, mapas de dos niveles y jugadores que controlan un
-  bot. Todos tienen tests sintéticos menos el último, que no está tratado.
+- **Sin demo real para comprobarlo:** prórrogas, bots, reinicios y jugadores que controlan un bot. Los tres primeros
+  tienen tests sintéticos; el último no está tratado.
+- **Mapas de dos niveles:** comprobado con una demo de Nuke. Vertigo y Train usan el mismo cálculo, sin demo real.
 - **Fecha:** la demo no la incluye. En las demos oficiales se estima con el ID del nombre del archivo (relación
   observada y correcta en las 3 partidas comprobadas, pero no documentada por Valve); en las demás se usa la fecha del archivo.

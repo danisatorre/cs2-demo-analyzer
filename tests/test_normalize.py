@@ -10,7 +10,10 @@ from cs2da.parser.normalize import (
     cap_damage,
     clean_rounds,
     estimate_played_at,
+    fill_authors,
+    fill_sides,
     player_id_expr,
+    player_slots,
 )
 
 
@@ -115,3 +118,45 @@ def test_files_that_are_not_cs2_demos(tmp_path, content, message):
 def test_missing_file(tmp_path):
     with pytest.raises(NotADemoError, match="No existe"):
         parse_demo(tmp_path / "nada.dem")
+
+
+def _hits(*rows):
+    """Impactos (tick, autor, víctima) y sus eventos originales, con los puestos 1 (ana) y 2 (leo)."""
+    slots = {"ana": ("1", 11), "leo": ("2", 22), None: ("65535", None)}
+    frame, events = [], []
+    for tick, author, victim, resolved in rows:
+        known = author if resolved else None
+        frame.append((tick, slots[known][1], known, slots[victim][1], victim))
+        events.append((tick, slots[author][0], slots[victim][0]))
+    columns = ["tick", "attacker_steamid", "attacker_name", "victim_steamid", "victim_name"]
+    types = [pl.Int32, pl.UInt64, pl.String, pl.UInt64, pl.String]
+    return (
+        pl.DataFrame(frame, schema=dict(zip(columns, types, strict=True)), orient="row"),
+        pl.DataFrame(events, schema={"tick": pl.Int64, "attacker": pl.String, "userid": pl.String}, orient="row"),
+    )
+
+
+def test_author_who_died_before_the_fire_is_recovered():
+    frame, events = _hits((1, "ana", "leo", True), (2, "ana", "leo", False), (3, None, "leo", False))
+    result = fill_authors(frame, events, player_slots(frame, events))
+    assert result["attacker_name"].to_list() == ["ana", "ana", None]  # la caída sigue sin autor
+    assert result["attacker_steamid"].to_list() == [11, 11, None]
+    assert result.columns == frame.columns
+
+
+def test_author_is_not_guessed_if_the_slot_had_two_players():
+    frame, events = _hits((1, "ana", "leo", True), (2, "ana", "leo", False), (3, "leo", "ana", True))
+    events = events.with_columns(attacker=pl.lit("1"))
+    assert fill_authors(frame, events, player_slots(frame, events))["attacker_name"][1] is None
+
+
+def test_authors_are_left_alone_if_the_events_do_not_line_up():
+    frame, events = _hits((1, "ana", "leo", True), (2, "ana", "leo", False))
+    assert fill_authors(frame, events.head(1), player_slots(frame, events)).equals(frame)
+    assert player_slots(frame, events.head(1)).is_empty()
+
+
+def test_recovered_author_gets_the_side_of_that_round():
+    events = pl.DataFrame({"round": [1, 13, 13], "attacker_id": ["a", "a", None], "attacker_side": ["CT", None, None]})
+    players = pl.DataFrame({"round": [1, 13], "player_id": ["a", "a"], "side": ["CT", "T"]})
+    assert fill_sides(events, players)["attacker_side"].to_list() == ["CT", "T", None]

@@ -19,7 +19,10 @@ from .normalize import (
     cap_damage,
     clean_rounds,
     estimate_played_at,
+    fill_authors,
+    fill_sides,
     player_id_expr,
+    player_slots,
     side_expr,
 )
 
@@ -99,8 +102,8 @@ def _parse(path: Path, on_progress: Progress) -> model.ParsedMatch:
         info=info,
         rounds=rounds,
         round_players=round_players,
-        kills=_kills(demo, rounds),
-        damages=_damages(demo, rounds),
+        kills=_kills(demo, rounds, round_players),
+        damages=_damages(demo, rounds, round_players),
         blinds=_shape(assign_round(_actors(demo.blinds), rounds), model.BLINDS),
         throws=_throws(demo, rounds),
         bomb=_bomb(demo, rounds),
@@ -120,21 +123,28 @@ def _actors(frame: pl.DataFrame, *extra: str) -> pl.DataFrame:
     return frame.with_columns(columns)
 
 
-def _kills(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+def _complete_authors(demo: Demo, frame: pl.DataFrame, event: str) -> pl.DataFrame:
+    """awpy pierde al autor si muere antes que su granada haga daño; el evento original lo conserva."""
+    hurt = demo.events["player_hurt"]
+    source = hurt if event == "player_hurt" else demo.events[event]
+    return fill_authors(frame, source, player_slots(demo.damages, hurt))
+
+
+def _kills(demo: Demo, rounds: pl.DataFrame, players: pl.DataFrame) -> pl.DataFrame:
     squares = [(pl.col(f"attacker_{a}") - pl.col(f"victim_{a}")).cast(pl.Float64) ** 2 for a in "xyz"]
-    frame = _actors(demo.kills, "assister").with_columns(
+    frame = _actors(_complete_authors(demo, demo.kills, "player_death"), "assister").with_columns(
         distance_m=(squares[0] + squares[1] + squares[2]).sqrt() * model.UNITS_TO_METERS
     )
-    return _shape(assign_round(frame, rounds), model.KILLS)
+    return _shape(fill_sides(assign_round(frame, rounds), players), model.KILLS)
 
 
-def _damages(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
-    frame = _actors(demo.damages).with_columns(
+def _damages(demo: Demo, rounds: pl.DataFrame, players: pl.DataFrame) -> pl.DataFrame:
+    frame = _actors(_complete_authors(demo, demo.damages, "player_hurt")).with_columns(
         # Sin arma: caída, bomba o desconexión.
         weapon=pl.when(pl.col("weapon") == "").then(pl.lit("world")).otherwise(pl.col("weapon")),
         hitgroup=pl.col("hitgroup_name"),
     )
-    return _shape(cap_damage(assign_round(frame, rounds)), model.DAMAGES)
+    return _shape(cap_damage(fill_sides(assign_round(frame, rounds), players)), model.DAMAGES)
 
 
 def _throws(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
@@ -227,9 +237,17 @@ def read_game_counters(path: str | Path) -> pl.DataFrame:
     return (
         demo.ticks(["name", *(_STATS + field for field in fields.values())])
         # El juego suma el daño al cerrar la ronda; más tarde añade las desconexiones.
-        .filter(pl.col("tick").is_between(end, end + 60))
+        # De quien se fue antes queda lo último que marcaba.
+        .filter(pl.col("tick") <= end + 60)
         .sort("tick")
         .group_by("steamid")
-        .agg(pl.col("name").last(), *(pl.col(_STATS + f).drop_nulls().last().alias(k) for k, f in fields.items()))
+        .agg(
+            pl.col("name").last(),
+            *(pl.col(_STATS + f).drop_nulls().last().alias(k) for k, f in fields.items()),
+            left=pl.col("tick").last() < end,
+        )
+        # A quien se va, el juego le suma el daño de su última ronda cuando awpy ya no lo lee.
+        .with_columns(pl.when(~pl.col("left")).then(pl.col("damage", "utility_damage")))
+        .drop("left")
         .select(pl.col("steamid").cast(pl.String).alias("player_id"), pl.exclude("steamid"))
     )
