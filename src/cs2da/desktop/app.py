@@ -22,6 +22,10 @@ from ..paths import DataPaths
 TITLE = "CS2 Demo Analyzer"
 _ALREADY_EXISTS = 183
 _SW_RESTORE = 9
+_NO_WEBVIEW = (
+    "Falta Microsoft Edge WebView2, que Windows 11 suele traer instalado.\n\n"
+    "Descárgalo de https://developer.microsoft.com/microsoft-edge/webview2/ y vuelve a abrir la aplicación."
+)
 
 
 class Bridge:
@@ -91,6 +95,13 @@ def _show_existing_window() -> None:
         user.SetForegroundWindow(handle)
 
 
+def _has_webview2() -> bool:
+    """Sin WebView2, pywebview usaría el motor de Internet Explorer y la ventana saldría en blanco."""
+    from webview.platforms import winforms
+
+    return winforms.is_chromium
+
+
 def _show_error(message: str) -> None:
     ctypes.windll.user32.MessageBoxW(None, message, TITLE, 0x10)
 
@@ -103,6 +114,9 @@ def main() -> None:
         _show_existing_window()
         return
     try:
+        if not _has_webview2():
+            _show_error(_NO_WEBVIEW)
+            return
         server = LocalServer(paths)
         server.start()
     except NewerDatabaseError as error:
@@ -124,8 +138,8 @@ def main() -> None:
         )
         window.events.loaded += lambda: _accept_drops(window)
         webview.start(gui="edgechromium")
-    except Exception as error:  # noqa: BLE001 - lo habitual es que falte WebView2
-        _show_error(f"No se pudo abrir la ventana. Comprueba que Microsoft Edge WebView2 está instalado.\n\n{error}")
+    except Exception as error:  # noqa: BLE001 - sin consola, el usuario no vería nada
+        _show_error(f"No se pudo abrir la ventana.\n\n{error}")
     finally:
         server.stop()
 

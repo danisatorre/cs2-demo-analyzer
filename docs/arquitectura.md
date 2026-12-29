@@ -43,6 +43,17 @@ Si cambia lo que se extrae o cómo se calcula, se sube `DATA_VERSION`: las parti
 Una página web no puede conocer la ruta de un archivo arrastrado. WebView2 se la da a Python, que la reenvía a la
 página con el evento `demos-dropped`; a partir de ahí se importa igual que con los botones.
 
+## Ejecutable
+
+`scripts/construir.ps1` compila la interfaz y crea `dist/` con PyInstaller (`packaging/cs2da.spec`).
+
+- **En carpeta, no en un solo archivo:** un único `.exe` se descomprimiría entero en cada arranque y en cada
+  importación, que usa un proceso nuevo.
+- **`CS2 Demo Analyzer.exe.config`:** Windows marca lo que se extrae de un `.zip` descargado, y .NET se niega a cargar
+  las DLL marcadas. Sin ese archivo la ventana no abre.
+- **WebView2:** viene con Windows 11 y no se incluye. Si falta, la aplicación lo dice al arrancar.
+- **Sin firmar:** Windows SmartScreen avisa la primera vez. Evitarlo exige un certificado de pago.
+
 ## Seguridad de la API
 
 Solo escucha en 127.0.0.1, exige un token aleatorio por sesión en `X-Token` y rechaza peticiones dirigidas a otro

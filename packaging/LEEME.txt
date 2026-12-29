@@ -1,0 +1,18 @@
+CS2 DEMO ANALYZER
+
+1. Extrae toda la carpeta del .zip. No ejecutes el programa desde dentro del .zip.
+2. Abre «CS2 Demo Analyzer.exe». No hace falta instalar nada.
+3. Arrastra a la ventana tus demos (.dem) o una carpeta con ellas, y elige quién eres.
+
+Si Windows muestra «Windows protegió su PC», es porque el programa no está firmado.
+Pulsa «Más información» y «Ejecutar de todas formas» solo si lo has descargado de su
+página oficial.
+
+La primera vez que abras Mapa o Rondas, pulsa el botón para descargar los radares
+(unos 3 MB). Es lo único que usa internet.
+
+Tus análisis se guardan en %LOCALAPPDATA%\CS2DemoAnalyzer. Las demos originales no se
+modifican ni se borran. Para desinstalar, borra esta carpeta y, si quieres, la de datos.
+
+El programa solo lee archivos .dem. Nunca interactúa con Counter-Strike 2.
+No está afiliado a Valve. Las licencias de terceros están en LICENCIAS.txt.

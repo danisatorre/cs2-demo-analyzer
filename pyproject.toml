@@ -1,6 +1,6 @@
 [project]
 name = "cs2-demo-analyzer"
-version = "0.1.0"
+version = "1.0.0"
 description = "Analiza demos de Counter-Strike 2 y muestra en qué fallas"
 readme = "README.md"
 requires-python = "==3.12.*"
@@ -26,6 +26,7 @@ dev = [
     "pandas>=3.1.2",
     "psutil>=7.2.2",
     "pyarrow>=27.0.0",
+    "pyinstaller>=6.16",
     "pytest>=8",
     "pytest-xdist>=3",
     "ruff>=0.8",

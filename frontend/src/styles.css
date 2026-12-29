@@ -1178,7 +1178,7 @@ i.chip {
 .dot.loss {
   border: 3px solid var(--lost);
 }
-@media (max-width: 1500px) {
+@media (max-width: 1750px) {
   .summary.compare {
     grid-template-columns: minmax(0, 1fr);
   }

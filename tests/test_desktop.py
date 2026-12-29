@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from cs2da.api import app as api
+from cs2da.desktop import app as desktop
 from cs2da.desktop.app import LocalServer, _claim_single_instance
 from cs2da.paths import DataPaths
 
@@ -28,3 +29,13 @@ def test_local_server_starts_and_stops(tmp_path):
     assert server.url.startswith("http://127.0.0.1:")
     server.stop()
     assert not server._thread.is_alive()
+
+
+def test_missing_webview2_is_explained_instead_of_opening_a_blank_window(tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setenv("CS2DA_DATA_DIR", str(tmp_path / "datos"))
+    monkeypatch.setattr(desktop, "_has_webview2", lambda: False)
+    monkeypatch.setattr(desktop, "_show_error", shown.append)
+    monkeypatch.setattr(desktop.webview, "create_window", lambda *a, **k: shown.append("ventana"))
+    desktop.main()
+    assert len(shown) == 1 and "WebView2" in shown[0]

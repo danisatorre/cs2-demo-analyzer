@@ -114,15 +114,15 @@ los que tendría con la proporción de ellos; ordenan los puntos.
 ## Contraste con el juego
 
 Los tests comparan cada demo de `./demos` con los contadores internos del juego y con el marcador que lee otro
-parser (`demoparser2`). Resultado con 4 partidas (40 jugadores):
+parser (`demoparser2`). Resultado con 9 partidas (90 jugadores):
 
 | Dato | Resultado | Motivo |
 | --- | --- | --- |
-| Marcador final | Igual en las 4 | |
-| Kills, asistencias, headshots | Iguales en los 40 | |
-| Muertes | Iguales en 39; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
-| Daño | Entre 2 y 25 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 1,5. No se compara en los 3 jugadores que abandonaron: el juego les suma la última ronda cuando ya no se puede leer. |
-| Daño de granadas | Entre −8 y +3 puntos | No determinado del todo; en parte, el mismo redondeo. |
+| Marcador final | Igual en las 9 | |
+| Kills, asistencias, headshots | Iguales en los 90 | |
+| Muertes | Iguales en 89; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
+| Daño | Entre 1 y 29 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 2. No se compara en los 3 jugadores que abandonaron: el juego les suma la última ronda cuando ya no se puede leer. |
+| Daño de granadas | Entre −9 y +3 puntos | No determinado del todo; en parte, el mismo redondeo. |
 | Rivales cegados | De −3 a +7 | El juego aplica un criterio propio que no se puede deducir de la demo. |
 
 ## Limitaciones conocidas
