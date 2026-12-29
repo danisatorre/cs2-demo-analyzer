@@ -51,7 +51,9 @@ def test_totals_are_consistent(path):
     match = parsed(path)
     rounds = player_rounds(match)
     totals = summarize(rounds)
-    sides = summarize(rounds, by_side=True).group_by("player_id").agg(pl.col("kills", "deaths", "damage").sum())
+    sides = (
+        summarize(rounds, by=("player_id", "side")).group_by("player_id").agg(pl.col("kills", "deaths", "damage").sum())
+    )
     both = totals.join(sides, on="player_id", suffix="_sides")
     for column in ("kills", "deaths", "damage"):
         assert (both[column] == both[f"{column}_sides"]).all()

@@ -67,4 +67,4 @@ parser (`demoparser2`). Resultado con 3 partidas (30 jugadores):
 - **Sin demo real para comprobarlo:** prórrogas, bots, reinicios y jugadores que controlan un bot. Los tres primeros
   tienen tests sintéticos; el último no está tratado.
 - **Fecha:** la demo no la incluye. En las demos oficiales se estima con el ID del nombre del archivo (relación
-  observada, no documentada por Valve); en las demás se usa la fecha del archivo.
+  observada y correcta en las 3 partidas comprobadas, pero no documentada por Valve); en las demás se usa la fecha del archivo.

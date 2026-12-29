@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from itertools import groupby
 
 import polars as pl
@@ -160,12 +161,11 @@ def player_rounds(match: ParsedMatch) -> pl.DataFrame:
     return pl.DataFrame(rows, schema=PLAYER_ROUNDS)
 
 
-def summarize(rounds: pl.DataFrame, *, by_side: bool = False) -> pl.DataFrame:
-    """Totales por jugador, o por jugador y bando. Los ratios usan las rondas jugadas."""
-    keys = ["player_id", "side"] if by_side else ["player_id"]
+def summarize(rounds: pl.DataFrame, *, by: Sequence[str] = ("player_id",)) -> pl.DataFrame:
+    """Totales por jugador o por las columnas de ``by``. Los ratios usan las rondas jugadas."""
     kills = pl.col("kills")
     return (
-        rounds.group_by(keys, maintain_order=True)
+        rounds.group_by(list(by), maintain_order=True)
         .agg(
             rounds=pl.len(),
             rounds_won=pl.col("won").sum(),

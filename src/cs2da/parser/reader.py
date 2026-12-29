@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -31,6 +32,8 @@ _THROW_TYPES = {
     "weapon_incgrenade": "molotov",
     "weapon_decoy": "decoy",
 }
+# Recibe la etapa y la fracción completada. awpy no informa del avance dentro de cada etapa.
+Progress = Callable[[str, float], None]
 _STATS = "m_pActionTrackingServices.m_matchStats."
 
 
@@ -51,12 +54,12 @@ def check_format(path: Path) -> None:
         raise NotADemoError("El archivo no es una demo de Counter-Strike 2.")
 
 
-def parse_demo(path: str | Path) -> model.ParsedMatch:
+def parse_demo(path: str | Path, on_progress: Progress = lambda stage, fraction: None) -> model.ParsedMatch:
     """Lee una demo completa. No modifica el archivo."""
     path = Path(path)
     check_format(path)
     try:
-        return _parse(path)
+        return _parse(path, on_progress)
     except (DemoError, MemoryError, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:  # el núcleo en Rust puede lanzar PanicException
@@ -65,7 +68,8 @@ def parse_demo(path: str | Path) -> model.ParsedMatch:
         ) from error
 
 
-def _parse(path: Path) -> model.ParsedMatch:
+def _parse(path: Path, on_progress: Progress) -> model.ParsedMatch:
+    on_progress("Leyendo rondas y eventos", 0.1)
     demo = Demo(str(path))
     rounds = clean_rounds(demo.rounds)
     if rounds.is_empty():
@@ -74,6 +78,7 @@ def _parse(path: Path) -> model.ParsedMatch:
     demo.load("kills", "damages", "blinds", "bomb", "shots")
 
     tick_rate = float(demo.tick_rate)
+    on_progress("Leyendo posiciones", 0.4)
     positions = _positions(demo, rounds, tick_rate)
     round_players = _round_players(demo, rounds, positions)
     rounds, round_players = _with_teams(rounds, round_players)

@@ -165,7 +165,7 @@ def test_disconnection_leaves_the_mate_in_a_clutch():
 def test_summary_by_side():
     rosters = {1: TEAM_T + TEAM_CT}
     match = make_match(rosters=rosters, kills=[kill(1, "t1", "c1")])
-    assert [r["side"] for r in total(match, "t1", by_side=True)] == ["T"]
+    assert [r["side"] for r in total(match, "t1", by=("player_id", "side"))] == ["T"]
 
 
 def test_match_without_events():

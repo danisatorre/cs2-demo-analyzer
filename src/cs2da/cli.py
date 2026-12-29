@@ -82,7 +82,7 @@ def _summary_cells(r: dict) -> list:
 
 def player_report(match: ParsedMatch, rows: pl.DataFrame, names: dict[str, str], player: str) -> None:
     print(f"\n── {names[player]} ({player}) ──")
-    sides = summarize(rows, by_side=True).filter(pl.col("player_id") == player).sort("side")
+    sides = summarize(rows, by=("player_id", "side")).filter(pl.col("player_id") == player).sort("side")
     table(
         ["Bando", "Rondas", "K", "D", "A", "ADR", "KAST", "HS", "PK", "PM", "Trades", "Clutch", "2K/3K/4K/5K"],
         [[r["side"], *_summary_cells(r)] for r in sides.iter_rows(named=True)],

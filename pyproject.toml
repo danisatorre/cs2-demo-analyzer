@@ -4,15 +4,23 @@ version = "0.1.0"
 description = "Analiza demos de Counter-Strike 2 y muestra en qué fallas"
 readme = "README.md"
 requires-python = "==3.12.*"
-dependencies = ["awpy==3.7.0", "polars>=2.0,<3"]
+dependencies = [
+    "awpy==3.7.0",
+    "fastapi>=0.170,<1",
+    "polars>=2.0,<3",
+    "uvicorn>=0.58,<1",
+]
 
 [project.scripts]
 cs2da = "cs2da.cli:main"
+cs2da-servidor = "cs2da.api.server:main"
 
 [dependency-groups]
 dev = [
     "demoparser2>=0.42.2",
+    "httpx2>=2.18.4",
     "pandas>=3.1.2",
+    "psutil>=7.2.2",
     "pyarrow>=27.0.0",
     "pytest>=8",
     "pytest-xdist>=3",

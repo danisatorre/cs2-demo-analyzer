@@ -1,0 +1,200 @@
+"""API local. Traduce peticiones HTTP a consultas y métricas; no contiene cálculos."""
+
+# Sin `from __future__ import annotations`: FastAPI no podría resolver los tipos definidos en create_app.
+
+import secrets
+import sqlite3
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+import polars as pl
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, Security
+from fastapi.security import APIKeyHeader
+from pydantic import AwareDatetime, BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from ..db import connect, migrate, store
+from ..importer import ImportQueue
+from ..metrics import duel_record, duels, summarize, utility
+from ..parser.model import ParsedMatch
+from ..paths import DataPaths
+
+_ME = "me"
+
+
+class ImportRequest(BaseModel):
+    paths: list[str] = Field(min_length=1, description="Rutas absolutas de demos o carpetas")
+
+
+class Me(BaseModel):
+    player_id: str | None = Field(description="SteamID64 como texto; null para olvidarlo")
+
+
+class MatchChanges(BaseModel):
+    played_at: AwareDatetime
+
+
+def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -> FastAPI:
+    paths.create()
+    migrate(paths.database)
+    jobs = queue or ImportQueue(paths)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        jobs.start()
+        yield
+        jobs.stop()
+
+    header = APIKeyHeader(name="X-Token", auto_error=False)
+
+    def authorize(received: Annotated[str | None, Security(header)]) -> None:
+        if received is None or not secrets.compare_digest(received.encode(), token.encode()):
+            raise HTTPException(401, "Falta el token de sesión o no es válido.")
+
+    def database() -> Iterator[sqlite3.Connection]:
+        connection = connect(paths.database)
+        try:
+            yield connection
+        finally:
+            connection.close()
+
+    Database = Annotated[sqlite3.Connection, Depends(database)]
+
+    def requested_match(match_id: int, connection: Database) -> ParsedMatch:
+        match = store.load_match(connection, match_id)
+        if match is None:
+            raise HTTPException(404, "La partida no existe.")
+        return match
+
+    Match = Annotated[ParsedMatch, Depends(requested_match)]
+
+    app = FastAPI(title="CS2 Demo Analyzer", lifespan=lifespan, dependencies=[Depends(authorize)])
+    # Impide que una web use un dominio propio apuntando a 127.0.0.1 para llegar a la API.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+
+    # --- importación ---
+
+    @app.post("/api/imports", status_code=202)
+    def add_imports(request: ImportRequest) -> dict:
+        return jobs.add(request.paths)
+
+    @app.get("/api/imports")
+    def list_imports() -> list[dict]:
+        return jobs.jobs()
+
+    @app.delete("/api/imports", status_code=204)
+    def clear_imports() -> Response:
+        """Limpia del historial los trabajos terminados. No borra partidas."""
+        jobs.clear_finished()
+        return Response(status_code=204)
+
+    @app.post("/api/imports/{job_id}/cancel", status_code=202)
+    def cancel_import(job_id: int) -> dict:
+        if jobs.get(job_id) is None:
+            raise HTTPException(404, "La importación no existe.")
+        if not jobs.cancel(job_id):
+            raise HTTPException(409, "La importación ya ha terminado.")
+        return jobs.get(job_id)
+
+    # --- jugadores ---
+
+    @app.get("/api/players")
+    def list_players(connection: Database) -> list[dict]:
+        return store.list_players(connection)
+
+    @app.get("/api/me")
+    def get_me(connection: Database) -> Me:
+        return Me(player_id=store.get_setting(connection, _ME))
+
+    @app.put("/api/me")
+    def set_me(me: Me, connection: Database) -> Me:
+        if me.player_id is not None and me.player_id not in {p["player_id"] for p in store.list_players(connection)}:
+            raise HTTPException(404, "Ese jugador no aparece en ninguna partida importada.")
+        store.set_setting(connection, _ME, me.player_id)
+        return me
+
+    # --- partidas ---
+
+    @app.get("/api/matches")
+    def list_matches(connection: Database) -> list[dict]:
+        """Todas las partidas y, si se ha elegido jugador, su resultado y sus totales en cada una."""
+        me = store.get_setting(connection, _ME)
+        matches = store.list_matches(connection, me)
+        mine: dict[int, dict] = {}
+        if me:
+            totals = summarize(store.load_player_rounds(connection, player_id=me), by=("match_id",))
+            mine = {row.pop("match_id"): row for row in totals.to_dicts()}
+        return [match | {"stats": mine.get(match["id"])} for match in matches]
+
+    @app.get("/api/matches/{match_id}")
+    def get_match(match_id: int, connection: Database) -> dict:
+        """Marcador y totales de cada jugador, en conjunto y por bando."""
+        match = store.get_match(connection, match_id, store.get_setting(connection, _ME))
+        if match is None:
+            raise HTTPException(404, "La partida no existe.")
+        rounds = store.load_player_rounds(connection, match_id=match_id)
+        sides: dict[str, dict] = {}
+        for row in summarize(rounds, by=("player_id", "side")).to_dicts():
+            sides.setdefault(row.pop("player_id"), {})[row.pop("side")] = row
+        people = store.match_players(connection, match_id)
+        players = [
+            row | people[row["player_id"]] | {"sides": sides[row["player_id"]]} for row in summarize(rounds).to_dicts()
+        ]
+        return match | {"players": players}
+
+    @app.patch("/api/matches/{match_id}")
+    def change_match(match_id: int, changes: MatchChanges, connection: Database) -> dict:
+        if not store.set_played_at(connection, match_id, changes.played_at):
+            raise HTTPException(404, "La partida no existe.")
+        return store.get_match(connection, match_id, store.get_setting(connection, _ME))
+
+    @app.delete("/api/matches/{match_id}", status_code=204)
+    def delete_match(match_id: int, connection: Database) -> Response:
+        """Borra el análisis guardado, nunca la demo."""
+        if not store.delete_match(connection, paths, match_id):
+            raise HTTPException(404, "La partida no existe.")
+        return Response(status_code=204)
+
+    @app.get("/api/matches/{match_id}/duels")
+    def get_duels(match: Match, player: Annotated[str, Query(description="SteamID64")]) -> dict:
+        names = _names_with(match, player)
+        rows = duels(match, player)
+        rivals = [r | {"name": names.get(r["rival_id"])} for r in duel_record(rows, "rival_id").to_dicts()]
+        return {
+            "rivals": rivals,
+            "weapons": duel_record(rows, "weapon").to_dicts(),
+            "distances": duel_record(rows, "band").to_dicts(),
+            "duels": rows.to_dicts(),
+        }
+
+    @app.get("/api/matches/{match_id}/utility")
+    def get_utility(match: Match) -> list[dict]:
+        return utility(match).to_dicts()
+
+    @app.get("/api/matches/{match_id}/rounds")
+    def get_rounds(match: Match) -> list[dict]:
+        """Cada ronda con su economía, kills y bomba. Los segundos cuentan desde el fin de la compra."""
+        economy = match.round_players.group_by("round", "side").agg(
+            pl.col("equipment_value").sum(), pl.col("money").sum(), players=pl.len()
+        )
+        by_round: dict[int, dict] = {
+            row["round"]: row | {"economy": {}, "kills": [], "bomb": []} for row in match.rounds.to_dicts()
+        }
+        for row in economy.to_dicts():
+            by_round[row.pop("round")]["economy"][row.pop("side")] = row
+        for key, frame in (("kills", match.kills), ("bomb", match.bomb)):
+            for event in frame.to_dicts():
+                round_ = by_round[event["round"]]
+                event["second"] = (event["tick"] - round_["freeze_end_tick"]) / match.info.tick_rate
+                round_[key].append(event)
+        return list(by_round.values())
+
+    return app
+
+
+def _names_with(match: ParsedMatch, player: str) -> dict[str, str]:
+    names = match.names()
+    if player not in names:
+        raise HTTPException(404, "Ese jugador no participa en la partida.")
+    return names
