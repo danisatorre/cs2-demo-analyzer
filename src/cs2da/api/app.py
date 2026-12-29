@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 import polars as pl
@@ -13,6 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response, Security
 from fastapi.security import APIKeyHeader
 from pydantic import AwareDatetime, BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.staticfiles import StaticFiles
 
 from ..db import connect, migrate, store
 from ..importer import ImportQueue
@@ -21,6 +23,7 @@ from ..parser.model import ParsedMatch
 from ..paths import DataPaths
 
 _ME = "me"
+WEB = Path(__file__).parent.parent / "web"
 
 
 class ImportRequest(BaseModel):
@@ -190,6 +193,9 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
                 round_[key].append(event)
         return list(by_round.values())
 
+    # La interfaz compilada. No necesita token porque no contiene datos.
+    if WEB.is_dir():
+        app.mount("/", StaticFiles(directory=WEB, html=True), name="interfaz")
     return app
 
 

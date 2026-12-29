@@ -8,12 +8,16 @@ dependencies = [
     "awpy==3.7.0",
     "fastapi>=0.170,<1",
     "polars>=2.0,<3",
+    "pywebview>=6.2,<7",
     "uvicorn>=0.58,<1",
 ]
 
 [project.scripts]
 cs2da = "cs2da.cli:main"
 cs2da-servidor = "cs2da.api.server:main"
+
+[project.gui-scripts]
+cs2da-app = "cs2da.desktop.app:main"
 
 [dependency-groups]
 dev = [

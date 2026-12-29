@@ -1,7 +1,7 @@
 # Arquitectura
 
 ```
-demo .dem → parser/ → metrics/ → db/ → api/ → interfaz (fase 3)
+demo .dem → parser/ → metrics/ → db/ → api/ → frontend/ (React), dentro de desktop/
                  importer/ coordina el proceso en segundo plano
 ```
 
@@ -11,7 +11,9 @@ demo .dem → parser/ → metrics/ → db/ → api/ → interfaz (fase 3)
 | `metrics/` | Funciones puras sobre `ParsedMatch`. Definiciones en [metricas.md](metricas.md). |
 | `db/` | Esquema, migraciones y consultas SQLite. |
 | `importer/` | Cola de importación y proceso de análisis. |
-| `api/` | FastAPI en 127.0.0.1. No calcula nada. |
+| `api/` | FastAPI en 127.0.0.1. No calcula nada. También sirve la interfaz compilada (`src/cs2da/web`). |
+| `desktop/` | Ventana WebView2 con pywebview, diálogos de Windows y una sola instancia por carpeta de datos. |
+| `frontend/` | React y TypeScript. Solo muestra lo que devuelve la API. |
 
 ## Datos
 
@@ -32,6 +34,11 @@ Si cambia lo que se extrae o cómo se calcula, se sube `DATA_VERSION`: las parti
 - Si la aplicación se cierra a medias, el trabajo se reanuda al volver a abrirla.
 - El progreso avanza por etapas, porque awpy no informa del avance dentro de cada una.
 - La demo solo se abre para leerla. Borrar una partida elimina su análisis, nunca el archivo.
+
+## Arrastrar archivos
+
+Una página web no puede conocer la ruta de un archivo arrastrado. WebView2 se la da a Python, que la reenvía a la
+página con el evento `demos-dropped`; a partir de ahí se importa igual que con los botones.
 
 ## Seguridad de la API
 
