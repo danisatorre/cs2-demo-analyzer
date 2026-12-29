@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from cs2da.cli import compare
-from cs2da.metrics import duels, player_rounds, summarize, utility
+from cs2da.metrics import advice, duels, player_rounds, summarize, utility
 from cs2da.parser import DamagedDemoError, parse_demo
 from cs2da.parser.reader import file_hash, read_game_counters
 
@@ -85,6 +85,28 @@ def test_every_throw_has_its_path_and_effect(path):
         assert missing == (lost if kind == "smoke" else 0), kind
     # Un molotov puede apagarse en el aire o dentro de un humo sin llegar a arder.
     assert effects.filter(type="molotov").height <= thrown.filter(type="molotov")["len"].sum()
+
+
+@each_demo
+def test_advice_agrees_with_the_other_metrics(path):
+    match = parsed(path)
+    found = advice.signals(match, match.positions)
+    assert (found["cases"] <= found["chances"]).all()
+    totals = summarize(player_rounds(match))
+    thrown = utility(match)
+    for player in totals["player_id"]:
+        own = found.filter(player_id=player).group_by("rule").agg(pl.col("chances", "cases").sum())
+        count = {rule: (cases, chances) for rule, chances, cases in own.iter_rows()}
+        row = totals.row(by_predicate=pl.col("player_id") == player, named=True)
+        assert count["opening_death"] == (row["opening_deaths"], row["rounds"])
+        lost = duels(match, player).filter(pl.col("distance_m").is_not_null())
+        assert count.get("distance", (0, 0)) == ((~lost["won"]).sum(), lost.height)
+        flashes = thrown.row(by_predicate=pl.col("player_id") == player, named=True)["flash_thrown"]
+        assert count.get("wasted_flash", (0, 0))[1] == flashes
+        points = advice.advise([advice.tally(match, found, player)])
+        assert len(points) <= 5
+        for point in points:
+            assert 0 < len(point["rounds"]) <= point["cases"]
 
 
 @each_demo

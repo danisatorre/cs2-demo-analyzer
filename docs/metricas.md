@@ -75,6 +75,42 @@ registra la propia demo).
 - **Filtro de arma:** en posiciones es la que se llevaba en la mano; en kills y muertes, la que mató.
 - **Dos niveles:** en Nuke, Vertigo y Train se separan por la altura que indica la calibración del propio mapa.
 
+## Consejos
+
+Reglas fijas, sin IA (`metrics/advice.py`). Cada una cuenta ocasiones y fallos, y compara la proporción de fallos del
+jugador con la de sus compañeros en esa misma partida, sumados. Los **fallos de más** son los que tiene por encima de
+los que tendría con la proporción de ellos; ordenan los puntos.
+
+| Regla | Ocasión | Fallo |
+| --- | --- | --- |
+| Primera baja | Ronda jugada | Ser la primera muerte a manos de un rival |
+| Sin hacer daño | Ronda jugada | No dañar a ningún rival |
+| Lejos del equipo | Muerte con algún compañero vivo | El más cercano está a más de 20 m |
+| Compañeros sin vengar | Muerte de un compañero a menos de 15 m | Nadie mata al autor en 5 s |
+| Ceguera | Muerte | Ocurre mientras dura una flash |
+| Francotiradores | Muerte | Por AWP, SSG 08 o automáticos |
+| Misma zona | Muerte | Está en la zona de 6 m donde más muere con ese bando, si se repite |
+| Distancia | Duelo en un tramo | Perderlo. Solo se muestra el peor de los cuatro tramos |
+| Flash sin efecto | Flash lanzada | No ciega a ningún rival |
+| Flash al equipo | Flash lanzada | Ciega a un compañero 1 s o más |
+| Sin granadas | Ronda con 3700 $ o más de equipamiento | No lanzar ninguna |
+| Compra menor | La mitad del equipo o más lleva 3700 $ o más | No llegar a esa cifra teniendo dinero para ello |
+
+- **Diferencia clara:** al menos 3 fallos, 5 ocasiones, 10 puntos de diferencia y 1,5 fallos de más. Salen hasta 5
+  claros; si hay menos de 3, se completa con las diferencias menores, señaladas como tales. Pueden ser menos de 3.
+- **Muestra pequeña:** se avisa con menos de 10 ocasiones.
+- **Lo que se repite (Evolución):** suma las últimas 20 partidas, cada una con sus propios compañeros. El mínimo de
+  fallos de más crece con la raíz del número de partidas, para no confundir la casualidad acumulada con un hábito.
+- **Límites:** los umbrales son decisiones propias, ajustadas con 9 partidas. Al probar muchas reglas, alguna puede
+  destacar por casualidad. La regla describe lo que pasó, no la causa.
+
+## Evolución
+
+- **Por mapa y por periodo:** se suman las rondas de todas las partidas; no se promedian los promedios.
+- **Últimas y anteriores:** las 5 más recientes, o la mitad si hay menos de 10. Hacen falta 4 partidas.
+- **Primeras muertes:** porcentaje de rondas. **K/D:** kills entre muertes.
+- **Muestra pequeña:** se avisa con menos de 5 partidas en un grupo.
+
 ## Contraste con el juego
 
 Los tests comparan cada demo de `./demos` con los contadores internos del juego y con el marcador que lee otro

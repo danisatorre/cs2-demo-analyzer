@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
+import polars as pl
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, Security
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
@@ -20,13 +21,14 @@ from starlette.staticfiles import StaticFiles
 from .. import maps
 from ..db import connect, migrate, store
 from ..importer import ImportQueue
-from ..metrics import duel_record, duels, heatmap, replay, summarize, utility
+from ..metrics import advice, duel_record, duels, heatmap, progress, replay, summarize, utility
 from ..parser.model import ParsedMatch
 from ..paths import DataPaths
 
 _ME = "me"
 _NO_POSITIONS = "Falta el archivo de posiciones. Borra el análisis y vuelve a importar la demo."
 MapName = Annotated[str, PathParam(pattern=r"^[a-z0-9_]+$")]
+_ADVICE_MATCHES = 20  # cada partida cuesta unos 50 ms
 WEB = Path(__file__).parent.parent / "web"
 
 
@@ -202,6 +204,47 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
             "positions": heatmap.positions(match, sampled, player, radar).to_dict(as_series=False),
             "positions_per_second": heatmap.POSITIONS_PER_SECOND,
         }
+
+    @app.get("/api/matches/{match_id}/advice")
+    def get_advice(match: Match, player: Annotated[str, Query(description="SteamID64")]) -> list[dict]:
+        """Puntos de mejora del jugador en la partida, con los datos y las rondas que los justifican."""
+        _names_with(match, player)
+        try:
+            return advice.advise([_tally(match, player)])
+        except FileNotFoundError:
+            raise HTTPException(409, _NO_POSITIONS) from None
+
+    def _tally(match: ParsedMatch, player: str) -> pl.DataFrame:
+        return advice.tally(match, advice.signals(match, store.load_positions(paths, match)), player)
+
+    # --- evolución ---
+
+    @app.get("/api/progress")
+    def get_progress(connection: Database, map_name: Annotated[str | None, Query(alias="map")] = None) -> dict:
+        """Mis partidas agregadas por mapa y periodo. ``map`` limita el periodo, no la tabla de mapas."""
+        me, matches = _my_matches(connection)
+        rounds = store.load_player_rounds(connection, player_id=me) if matches else None
+        chosen = [m for m in matches if map_name in (None, m["map_name"])]
+        return {
+            "maps": progress.by_map(rounds, matches) if matches else [],
+            "periods": progress.by_period(rounds, chosen) if chosen else None,
+        }
+
+    @app.get("/api/progress/advice")
+    def get_repeated_advice(connection: Database, map_name: Annotated[str | None, Query(alias="map")] = None) -> dict:
+        """Puntos de mejora sumando mis últimas partidas. Se saltan las que han perdido sus posiciones."""
+        me, matches = _my_matches(connection)
+        tallies = []
+        for match in [m for m in matches if map_name in (None, m["map_name"])][:_ADVICE_MATCHES]:
+            try:
+                tallies.append(_tally(store.load_match(connection, match["id"]), me))
+            except FileNotFoundError:
+                continue
+        return {"matches": len(tallies), "points": advice.advise(tallies)}
+
+    def _my_matches(connection: sqlite3.Connection) -> tuple[str | None, list[dict]]:
+        me = store.get_setting(connection, _ME)
+        return me, [m for m in store.list_matches(connection, me) if m["player_team"]] if me else []
 
     # --- radares ---
 

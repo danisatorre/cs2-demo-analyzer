@@ -68,6 +68,8 @@ export function weaponName(id: string): string {
 
 const decimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const oneDecimal = (value: number) => decimal.format(value);
+const hundredths = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const ratio = (value: number) => hundredths.format(value);
 export const percent = (value: number | null) => (value === null ? "–" : `${Math.round(value)} %`);
 
 const date = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "numeric" });

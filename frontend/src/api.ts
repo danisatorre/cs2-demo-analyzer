@@ -245,6 +245,27 @@ export interface Replay {
   blinds: { player_id: string; start: number; duration: number }[];
 }
 
+/** Un punto de mejora. `rate` y `mates_rate` son porcentajes de fallos sobre las ocasiones. */
+export interface AdvicePoint {
+  rule: string;
+  detail: string | null;
+  cases: number;
+  chances: number;
+  rate: number;
+  mates_rate: number;
+  clear: boolean;
+  small: boolean;
+  matches: number;
+  matches_worse: number;
+}
+
+export type Group = Totals & { matches: number; wins: number; losses: number };
+
+export interface Progress {
+  maps: (Group & { map_name: string })[];
+  periods: { recent: Group; before: Group } | null;
+}
+
 export interface ImportResult {
   accepted: Job[];
   rejected: { path: string; reason: string }[];
@@ -301,6 +322,8 @@ export function radarImage(map: string, level: Level): Promise<string> {
   return image;
 }
 
+const onlyMap = (map: string) => (map ? `?map=${encodeURIComponent(map)}` : "");
+
 export const api = {
   matches: () => request<MatchRow[]>("GET", "/matches"),
   match: (id: number) => request<MatchDetail>("GET", `/matches/${id}`),
@@ -312,6 +335,11 @@ export const api = {
   rounds: (id: number) => request<Round[]>("GET", `/matches/${id}/rounds`),
   replay: (id: number, round: number) =>
     request<Replay | { radar: null }>("GET", `/matches/${id}/rounds/${round}/replay`),
+  advice: (id: number, player: string) =>
+    request<(AdvicePoint & { rounds: number[] })[]>("GET", `/matches/${id}/advice?player=${encodeURIComponent(player)}`),
+  progress: (map: string) => request<Progress>("GET", `/progress${onlyMap(map)}`),
+  repeatedAdvice: (map: string) =>
+    request<{ matches: number; points: AdvicePoint[] }>("GET", `/progress/advice${onlyMap(map)}`),
   downloadMap: (map: string) => request<unknown>("POST", `/maps/${map}/download`),
   setDate: (id: number, date: Date) => request<Match>("PATCH", `/matches/${id}`, { played_at: date.toISOString() }),
   deleteMatch: (id: number) => request<void>("DELETE", `/matches/${id}`),

@@ -28,7 +28,11 @@ body {
 }
 h1,
 h2,
+h3,
 p,
+ol,
+dl,
+dd,
 ul {
   margin: 0;
 }
@@ -130,6 +134,7 @@ label.stacked {
 /* Estructura */
 .topbar {
   display: flex;
+  gap: 2.5rem;
   justify-content: space-between;
   align-items: center;
   min-height: 3.75rem;
@@ -1003,4 +1008,187 @@ i.chip {
 }
 .effect.flash {
   fill: #fff;
+}
+
+/* Navegación principal */
+.topbar .tabs {
+  margin-right: auto;
+}
+
+/* Consejos */
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.advice {
+  list-style: none;
+  padding: 0;
+}
+.advice > li {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 46rem);
+  gap: 1rem 3.5rem;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.advice > li:first-child {
+  padding-top: 0.5rem;
+}
+.advice > li > div {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+}
+.advice h3 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.comparison {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+}
+.comparison div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+}
+.comparison dd {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.comparison .mates,
+.comparison .mates dd {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.comparison i {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  min-width: 2px;
+  background: var(--lost);
+  border-radius: 0 4px 4px 0;
+}
+.comparison .mates i {
+  background: var(--muted);
+}
+.evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+.evidence a {
+  min-width: 2.1rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  text-align: center;
+  text-decoration: none;
+}
+.evidence a:hover {
+  border-color: var(--muted);
+}
+.warn {
+  color: #e3b341;
+}
+
+/* Evolución */
+.trend {
+  position: relative;
+  min-width: 0;
+}
+.trend svg {
+  display: block;
+}
+.trend text {
+  fill: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.trend .grid {
+  stroke: var(--line);
+}
+.trend .average {
+  stroke: var(--muted);
+  stroke-dasharray: 6 6;
+}
+.trend .cross {
+  stroke: var(--muted);
+}
+.trend polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.trend rect {
+  fill: transparent;
+}
+.trend circle {
+  fill: var(--muted);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.trend circle.win {
+  fill: var(--won);
+}
+/* Hueco para distinguirlo también sin color. */
+.trend circle.loss {
+  fill: var(--ground);
+  stroke: var(--lost);
+  stroke-width: 3;
+}
+.trend a:focus-visible {
+  outline: none;
+}
+.trend a:focus-visible circle {
+  stroke: var(--ink);
+}
+.trend .tip {
+  position: absolute;
+  z-index: 1;
+  margin-left: 1rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.trend .tip[data-flip="true"] {
+  margin-left: -1rem;
+  transform: translateX(-100%);
+}
+.dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.2rem;
+  border-radius: 50%;
+}
+.dot.win {
+  background: var(--won);
+}
+.dot.loss {
+  border: 3px solid var(--lost);
+}
+@media (max-width: 1500px) {
+  .summary.compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.groups th[scope] {
+  color: var(--ink);
+}
+@media (max-width: 1100px) {
+  .advice > li {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: 1rem 2rem;
+  }
 }

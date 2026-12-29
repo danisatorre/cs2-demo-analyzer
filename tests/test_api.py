@@ -182,3 +182,26 @@ def test_importing_a_real_demo_twice_and_a_broken_one(paths, tmp_path):
     assert len(list(paths.positions.glob("*.parquet"))) == 1
     after = DEMOS[0].stat()
     assert (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns)
+
+
+def test_advice_of_a_match(client, match_id, paths):
+    url = f"/api/matches/{match_id}/advice"
+    assert client.get(url, params={"player": "x"}).status_code == 404
+    points = client.get(url, params={"player": "t1"}).json()
+    assert isinstance(points, list)
+    assert client.get("/api/progress/advice").json() == {"matches": 0, "points": []}  # aún no he dicho quién soy
+    client.put("/api/me", json={"player_id": "t1"})
+    assert client.get("/api/progress/advice").json()["matches"] == 1
+    assert client.get("/api/progress/advice", params={"map": "de_otro"}).json()["matches"] == 0
+    for file in paths.positions.iterdir():
+        file.unlink()
+    assert client.get(url, params={"player": "t1"}).status_code == 409
+    assert client.get("/api/progress/advice").json()["matches"] == 0
+
+
+def test_progress(client, match_id):
+    assert client.get("/api/progress").json() == {"maps": [], "periods": None}
+    client.put("/api/me", json={"player_id": "t1"})
+    found = client.get("/api/progress", params={"map": "de_otro"}).json()
+    assert [(m["map_name"], m["matches"], m["kills"]) for m in found["maps"]] == [("de_test", 1, 1)]
+    assert found["periods"] is None

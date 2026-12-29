@@ -5,6 +5,7 @@ import { PlayerPicker } from "./components/PlayerPicker";
 import { useDragging, useImports, useLoad, useRoute } from "./hooks";
 import { MatchPage } from "./pages/MatchPage";
 import { MatchesPage } from "./pages/MatchesPage";
+import { ProgressPage } from "./pages/ProgressPage";
 
 export function App() {
   const [section, id, tab, item] = useRoute();
@@ -33,6 +34,14 @@ export function App() {
         <a href="#/" className="brand">
           CS2 Demo Analyzer
         </a>
+        <nav className="tabs" aria-label="Principal">
+          <a href="#/" aria-current={section !== "evolucion" ? "page" : undefined}>
+            Partidas
+          </a>
+          <a href="#/evolucion" aria-current={section === "evolucion" ? "page" : undefined}>
+            Evolución
+          </a>
+        </nav>
         {myName && (
           <button className="quiet" onClick={() => setPicking(true)}>
             {myName} <span className="muted">· Cambiar</span>
@@ -44,6 +53,8 @@ export function App() {
         {loaded &&
           (section === "partidas" && id ? (
             <MatchPage key={id} id={Number(id)} tab={tab} item={item} me={myId} onChanged={matches.reload} />
+          ) : section === "evolucion" ? (
+            <ProgressPage matches={matches.data!} me={myId} />
           ) : (
             <MatchesPage matches={matches.data!} imports={imports} me={myId} />
           ))}

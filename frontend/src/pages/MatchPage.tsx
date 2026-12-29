@@ -4,6 +4,7 @@ import { Dialog } from "../components/Dialog";
 import { Notice } from "../components/Notice";
 import { localInputValue, mapName, RESULT, score, shortDate, shortTime } from "../format";
 import { useLoad } from "../hooks";
+import { Advice } from "./Advice";
 import { Duels } from "./Duels";
 import { MapView } from "./MapView";
 import { Rounds } from "./Rounds";
@@ -18,6 +19,7 @@ const DATE_NOTE = {
 
 const TABS = [
   ["", "Resumen"],
+  ["consejos", "Consejos"],
   ["duelos", "Duelos"],
   ["rondas", "Rondas"],
   ["mapa", "Mapa"],
@@ -104,7 +106,9 @@ export function MatchPage({ id, tab, item, me, onChanged }: Props) {
         </label>
       </div>
 
-      {tab === "duelos" ? (
+      {tab === "consejos" ? (
+        <Advice matchId={id} player={player} />
+      ) : tab === "duelos" ? (
         <Duels matchId={id} player={player} players={players} />
       ) : tab === "rondas" ? (
         <Rounds match={match} player={player} teamNames={teamNames} number={Number(item) || 1} />
