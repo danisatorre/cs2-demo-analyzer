@@ -56,6 +56,8 @@ KILLS = {
     "victim_y": pl.Float32,
     "victim_z": pl.Float32,
     "distance_m": pl.Float64,
+    "through_smoke": pl.Boolean,
+    "penetrated": pl.Int32,  # objetos que atravesó la bala
 }
 DAMAGES = {
     "round": pl.Int32,
@@ -117,9 +119,40 @@ POSITIONS = {
     "y": pl.Float32,
     "z": pl.Float32,
     "yaw": pl.Float32,
+    "pitch": pl.Float32,
+    "crouched": pl.Boolean,
     "health": pl.Int32,
     "weapon": pl.String,
     "has_bomb": pl.Boolean,
+}
+# Puntería tick a tick antes del primer disparo de cada enfrentamiento en que el atacante acierta.
+AIM = {
+    "encounter": pl.Int32,
+    "round": pl.Int32,
+    "tick": pl.Int32,
+    "shot_tick": pl.Int32,  # primer disparo de la ráfaga que acierta
+    "player_id": pl.String,
+    "victim_id": pl.String,
+    "weapon": pl.String,
+    "x": pl.Float32,
+    "y": pl.Float32,
+    "z": pl.Float32,
+    "yaw": pl.Float32,
+    "pitch": pl.Float32,
+    "crouched": pl.Boolean,
+    "victim_x": pl.Float32,
+    "victim_y": pl.Float32,
+    "victim_z": pl.Float32,
+    "victim_crouched": pl.Boolean,
+}
+# Disparos de armas de fuego, con la dirección de la mirada.
+SHOTS = {
+    "round": pl.Int32,
+    "tick": pl.Int32,
+    "player_id": pl.String,
+    "weapon": pl.String,
+    "yaw": pl.Float32,
+    "pitch": pl.Float32,
 }
 
 
@@ -148,6 +181,8 @@ class ParsedMatch:
     effects: pl.DataFrame
     positions: pl.DataFrame
     trajectories: pl.DataFrame
+    aim: pl.DataFrame
+    shots: pl.DataFrame
 
     @property
     def score(self) -> dict[str, int]:

@@ -259,6 +259,47 @@ export interface AdvicePoint {
   matches_worse: number;
 }
 
+/** Mediana en ms. `level` es null si hay pocas muestras. */
+export interface Reaction {
+  ms: number;
+  samples: number;
+  level: "normal" | "low" | null;
+}
+
+export interface Signal {
+  rule: string;
+  value: number;
+  samples: number;
+  enough: boolean;
+  points: number;
+}
+
+export interface Moment {
+  rule: string;
+  round: number;
+  tick: number;
+  second: number;
+  rival: string | null;
+  value: number | null;
+}
+
+/** `score` es un índice de 0 a 100, no una probabilidad; null si no hay muestra. */
+export interface PlayerSuspicion {
+  player_id: string;
+  score: number | null;
+  confidence: "low" | "medium" | null;
+  encounters: number;
+  reaction: Reaction | null;
+  signals: Signal[];
+  moments: Moment[];
+}
+
+export interface SuspicionReport {
+  /** Si está descargada la geometría del mapa. */
+  geometry: boolean;
+  players: PlayerSuspicion[];
+}
+
 export type Group = Totals & { matches: number; wins: number; losses: number };
 
 export interface Progress {
@@ -337,10 +378,12 @@ export const api = {
     request<Replay | { radar: null }>("GET", `/matches/${id}/rounds/${round}/replay`),
   advice: (id: number, player: string) =>
     request<(AdvicePoint & { rounds: number[] })[]>("GET", `/matches/${id}/advice?player=${encodeURIComponent(player)}`),
+  suspicion: (id: number) => request<SuspicionReport>("GET", `/matches/${id}/suspicion`),
   progress: (map: string) => request<Progress>("GET", `/progress${onlyMap(map)}`),
   repeatedAdvice: (map: string) =>
     request<{ matches: number; points: AdvicePoint[] }>("GET", `/progress/advice${onlyMap(map)}`),
   downloadMap: (map: string) => request<unknown>("POST", `/maps/${map}/download`),
+  downloadGeometry: (map: string) => request<void>("POST", `/maps/${map}/geometry`),
   setDate: (id: number, date: Date) => request<Match>("PATCH", `/matches/${id}`, { played_at: date.toISOString() }),
   deleteMatch: (id: number) => request<void>("DELETE", `/matches/${id}`),
   players: () => request<Player[]>("GET", "/players"),

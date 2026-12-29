@@ -36,5 +36,8 @@ class DataPaths:
     def positions_file(self, sha256: str) -> Path:
         return self.positions / f"{sha256}.parquet"
 
+    def aim_file(self, sha256: str) -> Path:
+        return self.positions / f"{sha256}.aim.parquet"
+
     def create(self) -> None:
         self.positions.mkdir(parents=True, exist_ok=True)

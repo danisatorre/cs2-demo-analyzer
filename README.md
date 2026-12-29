@@ -14,6 +14,8 @@ Todo se procesa en tu equipo.
 - **Rondas:** economía, kills, bomba o rehenes, y repetición 2D con pausa y velocidad.
 - **Mapa:** mapas de calor de posiciones, kills y muertes, también en mapas de dos niveles.
 - **Granadas:** lanzamientos, daño y cegados.
+- **Sospecha:** índice de 0 a 100 de cuánto se sale cada jugador de lo normal, con su tiempo de reacción en verde o
+  rojo y las jugadas que conviene revisar. [No es una probabilidad ni una prueba](docs/metricas.md#sospecha).
 - **Evolución:** tus partidas por fecha y mapa, y los fallos que se repiten.
 
 | Consejos | Mapa de calor |
@@ -32,7 +34,8 @@ No hace falta instalar Python, Node.js ni nada más.
 2. Abre `CS2 Demo Analyzer.exe`. Como no está firmado, Windows puede avisar: **Más información → Ejecutar de todas
    formas**.
 3. Arrastra tus demos, o una carpeta con ellas, y elige quién eres. Cada una tarda unos segundos.
-4. La primera vez que abras **Mapa** o **Rondas**, descarga los radares (unos 3 MB). Es lo único que usa internet.
+4. La primera vez que abras **Mapa** o **Rondas**, descarga los radares (unos 3 MB). En **Sospecha**,
+   la geometría 3D de los mapas (unos 47 MB). Es lo único que usa internet.
 
 En CS2, tus demos se descargan desde el historial de partidas.
 
@@ -47,6 +50,7 @@ En CS2, tus demos se descargan desde el historial de partidas.
 - Las métricas propias pueden diferir algo de las del juego. Está medido y explicado en
   [Contraste con el juego](docs/metricas.md#contraste-con-el-juego).
 - No se ha podido probar con demos reales de prórrogas, bots, Vertigo ni Train.
+- El índice de sospecha no se ha podido contrastar con tramposos confirmados, solo con trampas simuladas.
 - La demo no guarda la fecha: se estima y se puede corregir a mano.
 
 ## Desarrollo

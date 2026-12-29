@@ -6,7 +6,7 @@ import pytest
 from builders import END, ROUND_TICKS, frame, kill, make_match
 
 from cs2da import maps
-from cs2da.maps import Radar, assets
+from cs2da.maps import Radar
 from cs2da.metrics import heatmap
 from cs2da.parser import model
 from cs2da.paths import DataPaths
@@ -77,9 +77,11 @@ def test_download_errors_are_explained(tmp_path, monkeypatch):
 
 
 def test_nothing_is_downloaded_when_the_map_is_already_there(tmp_path, monkeypatch):
+    from awpy import data
+
     paths = DataPaths(tmp_path)
     install(paths)
-    monkeypatch.setattr(assets, "_fetch", lambda *_: pytest.fail("no debía descargar"))
+    monkeypatch.setattr(data, "latest_version", lambda: pytest.fail("no debía descargar"))
     assert maps.download(paths, "de_test").map_name == "de_test"
 
 
@@ -130,3 +132,16 @@ def test_positions_keep_live_time_at_a_constant_rate():
 def test_player_without_positions():
     assert heatmap.positions(make_match(), frame([], model.POSITIONS), "t1", FLAT).is_empty()
     assert heatmap.events(make_match(), "t1", FLAT).is_empty()
+
+
+def test_newest_complete_geometry_wins(tmp_path):
+    paths = DataPaths(tmp_path)
+    assert maps.find_mesh(paths, "de_test") is None
+    for version in ("99", "100", "101"):
+        folder = paths.maps / version / "geometry"
+        folder.mkdir(parents=True)
+        (folder / "de_test.mesh").touch()
+        if version != "101":
+            (folder.parent / ".geometry.zip.done").touch()
+    assert maps.find_mesh(paths, "de_test").parts[-3] == "100"
+    assert maps.find_mesh(paths, "de_otro") is None

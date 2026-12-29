@@ -21,13 +21,14 @@ from starlette.staticfiles import StaticFiles
 from .. import maps
 from ..db import connect, migrate, store
 from ..importer import ImportQueue
-from ..metrics import advice, duel_record, duels, heatmap, progress, replay, summarize, utility
+from ..metrics import advice, duel_record, duels, heatmap, progress, replay, summarize, suspicion, utility
 from ..parser.model import ParsedMatch
 from ..paths import DataPaths
 
 _ME = "me"
 _NO_POSITIONS = "Falta el archivo de posiciones. Borra el análisis y vuelve a importar la demo."
 MapName = Annotated[str, PathParam(pattern=r"^[a-z0-9_]+$")]
+_OUTDATED = "Esta partida se importó con una versión anterior. Vuelve a importar la demo."
 _ADVICE_MATCHES = 20  # cada partida cuesta unos 50 ms
 WEB = Path(__file__).parent.parent / "web"
 
@@ -48,6 +49,7 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
     paths.create()
     migrate(paths.database)
     jobs = queue or ImportQueue(paths)
+    suspicions: dict[tuple, list[dict]] = {}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -217,6 +219,22 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
     def _tally(match: ParsedMatch, player: str) -> pl.DataFrame:
         return advice.tally(match, advice.signals(match, store.load_positions(paths, match)), player)
 
+    @app.get("/api/matches/{match_id}/suspicion")
+    def get_suspicion(match_id: int, match: Match, connection: Database) -> dict:
+        """Índice de sospecha de cada jugador. Sin la geometría del mapa faltan señales y ``geometry`` es false."""
+        if store.get_match(connection, match_id)["outdated"]:
+            raise HTTPException(409, _OUTDATED)
+        mesh = maps.find_mesh(paths, match.info.map_name)
+        key = (match.info.sha256, mesh)
+        if key not in suspicions:  # cuesta alrededor de un segundo
+            try:
+                positions, aim = store.load_positions(paths, match), store.load_aim(paths, match)
+            except FileNotFoundError:
+                raise HTTPException(409, _NO_POSITIONS) from None
+            sight = maps.load_sight(mesh) if mesh else None
+            suspicions[key] = suspicion.analyse(match, positions, aim, sight)
+        return {"geometry": mesh is not None, "players": suspicions[key]}
+
     # --- evolución ---
 
     @app.get("/api/progress")
@@ -246,16 +264,25 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
         me = store.get_setting(connection, _ME)
         return me, [m for m in store.list_matches(connection, me) if m["player_team"]] if me else []
 
-    # --- radares ---
+    # --- mapas: lo único de la aplicación que usa internet ---
 
     @app.post("/api/maps/{map_name}/download")
     def download_map(map_name: MapName) -> dict:
-        """Descarga los radares de todos los mapas. Es lo único de la aplicación que usa internet."""
+        """Descarga los radares de todos los mapas."""
         try:
             radar = maps.download(paths, map_name)
         except maps.DownloadError as error:
             raise HTTPException(502, str(error)) from error
         return {"map_name": radar.map_name, "levels": radar.levels}
+
+    @app.post("/api/maps/{map_name}/geometry", status_code=204)
+    def download_geometry(map_name: MapName) -> Response:
+        """Descarga la geometría 3D de todos los mapas, para saber qué se veía."""
+        try:
+            maps.download_mesh(paths, map_name)
+        except maps.DownloadError as error:
+            raise HTTPException(502, str(error)) from error
+        return Response(status_code=204)
 
     @app.get("/api/maps/{map_name}/{level}.png")
     def get_radar(map_name: MapName, level: str) -> FileResponse:
@@ -285,7 +312,7 @@ def create_app(paths: DataPaths, token: str, queue: ImportQueue | None = None) -
         if number not in match.rounds["round"]:
             raise HTTPException(404, "La ronda no existe.")
         if store.get_match(connection, match_id)["outdated"]:
-            raise HTTPException(409, "Esta partida se importó con una versión anterior. Vuelve a importar la demo.")
+            raise HTTPException(409, _OUTDATED)
         radar = maps.find_radar(paths, match.info.map_name)
         if radar is None:
             return {"radar": None}

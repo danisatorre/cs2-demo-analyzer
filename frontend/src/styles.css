@@ -10,6 +10,8 @@
   --t: #c98a1f;
   --won: #2f9e8a;
   --lost: #d9653f;
+  --good: #55c96f;
+  --bad: #ff6b5e;
   --radius: 6px;
   font: 400 16px/1.5 "Archivo Variable", "Segoe UI", sans-serif;
   background: var(--ground);
@@ -1191,4 +1193,52 @@ i.chip {
     grid-template-columns: 11rem minmax(0, 1fr);
     gap: 1rem 2rem;
   }
+}
+
+/* Sospecha */
+.reaction.good strong {
+  color: var(--good);
+}
+.reaction.bad strong {
+  color: var(--bad);
+}
+.key.good {
+  background: var(--good);
+}
+.key.bad {
+  background: var(--bad);
+}
+.key.unknown {
+  background: var(--muted);
+}
+.suspicion-score {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+.suspicion-score strong {
+  font-size: 2.25rem;
+  line-height: 1.1;
+}
+.meter {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.moments li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.35rem 0;
+}
+.empty.compact {
+  padding: 1.5rem 2rem;
 }

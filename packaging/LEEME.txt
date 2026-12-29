@@ -9,7 +9,8 @@ Pulsa «Más información» y «Ejecutar de todas formas» solo si lo has descar
 página oficial.
 
 La primera vez que abras Mapa o Rondas, pulsa el botón para descargar los radares
-(unos 3 MB). Es lo único que usa internet.
+(unos 3 MB). En Sospecha hay otro para la geometría 3D de los mapas (unos 47 MB).
+Es lo único que usa internet.
 
 Tus análisis se guardan en %LOCALAPPDATA%\CS2DemoAnalyzer. Las demos originales no se
 modifican ni se borran. Para desinstalar, borra esta carpeta y, si quieres, la de datos.

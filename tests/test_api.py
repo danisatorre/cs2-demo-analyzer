@@ -179,7 +179,7 @@ def test_importing_a_real_demo_twice_and_a_broken_one(paths, tmp_path):
         assert (again["status"], again["match_id"]) == ("duplicate", first["match_id"])
         assert len(client.get("/api/matches").json()) == 1
         assert len(client.get(f"/api/matches/{first['match_id']}").json()["players"]) == 10
-    assert len(list(paths.positions.glob("*.parquet"))) == 1
+    assert len(list(paths.positions.glob("*.parquet"))) == 2  # posiciones y puntería
     after = DEMOS[0].stat()
     assert (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns)
 
@@ -205,3 +205,27 @@ def test_progress(client, match_id):
     found = client.get("/api/progress", params={"map": "de_otro"}).json()
     assert [(m["map_name"], m["matches"], m["kills"]) for m in found["maps"]] == [("de_test", 1, 1)]
     assert found["periods"] is None
+
+
+def test_suspicion_works_without_geometry(client, match_id, paths):
+    report = client.get(f"/api/matches/{match_id}/suspicion").json()
+    assert report["geometry"] is False
+    assert len(report["players"]) == 10
+    assert {(p["score"], p["reaction"]) for p in report["players"]} == {(None, None)}
+    connection = connect(paths.database)
+    with connection:
+        connection.execute("UPDATE matches SET data_version = 4")
+    connection.close()
+    assert client.get(f"/api/matches/{match_id}/suspicion").status_code == 409
+
+
+def test_geometry_download_errors_are_explained(client, monkeypatch):
+    from awpy import data
+
+    def offline():
+        raise OSError("sin red")
+
+    monkeypatch.setattr(data, "latest_version", offline)
+    response = client.post("/api/maps/de_test/geometry")
+    assert response.status_code == 502
+    assert "conexión a internet" in response.json()["detail"]

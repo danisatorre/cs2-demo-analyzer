@@ -9,6 +9,7 @@ import { Duels } from "./Duels";
 import { MapView } from "./MapView";
 import { Rounds } from "./Rounds";
 import { Summary } from "./Summary";
+import { Suspicion } from "./Suspicion";
 import { Utility } from "./Utility";
 
 const DATE_NOTE = {
@@ -24,6 +25,7 @@ const TABS = [
   ["rondas", "Rondas"],
   ["mapa", "Mapa"],
   ["granadas", "Granadas"],
+  ["sospecha", "Sospecha"],
 ] as const;
 
 interface Props {
@@ -116,6 +118,8 @@ export function MatchPage({ id, tab, item, me, onChanged }: Props) {
         <MapView match={match} player={player} />
       ) : tab === "granadas" ? (
         <Utility match={match} player={player} teamNames={teamNames} onPick={setChosen} />
+      ) : tab === "sospecha" ? (
+        <Suspicion match={match} player={player} teamNames={teamNames} onPick={setChosen} />
       ) : (
         <Summary match={match} player={player} teamNames={teamNames} onPick={setChosen} />
       )}

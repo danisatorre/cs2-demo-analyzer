@@ -200,4 +200,21 @@ MIGRATIONS = [
         PRIMARY KEY (match_id, round, grenade, tick)
     ) STRICT, WITHOUT ROWID;
     """,
+    # 3: lo que necesita el índice de sospecha.
+    """
+    ALTER TABLE kills ADD COLUMN through_smoke INTEGER;
+    ALTER TABLE kills ADD COLUMN penetrated INTEGER;
+
+    CREATE TABLE shots (
+        id INTEGER PRIMARY KEY,
+        match_id INTEGER NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+        round INTEGER NOT NULL,
+        tick INTEGER NOT NULL,
+        player_id TEXT NOT NULL,
+        weapon TEXT NOT NULL,
+        yaw REAL NOT NULL,
+        pitch REAL NOT NULL
+    ) STRICT;
+    CREATE INDEX shots_match ON shots (match_id);
+    """,
 ]

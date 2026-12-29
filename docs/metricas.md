@@ -104,6 +104,38 @@ los que tendría con la proporción de ellos; ordenan los puntos.
 - **Límites:** los umbrales son decisiones propias, ajustadas con 9 partidas. Al probar muchas reglas, alguna puede
   destacar por casualidad. La regla describe lo que pasó, no la causa.
 
+## Sospecha
+
+Código: `metrics/suspicion.py`. El índice (0-100) mide **cuánto se sale un jugador de lo normal en esa partida**. No es la
+probabilidad de que haga trampas: para eso harían falta muchas demos de tramposos confirmados, que no tenemos.
+
+| Señal | Qué mide | Lo corriente | Suma desde → del todo | Peso | Mínimo |
+| --- | --- | --- | --- | --- | --- |
+| Giros de golpe | Enfrentamientos en que la mira pasa, en 2 ticks (31 ms), a estar a 1,5° o menos del rival, acercándose 6° o más | 0,5 % | 3 → 20 % | 70 | 10 |
+| Reacción | Mediana entre que el rival aparece y el primer disparo | 453 ms | 330 → 200 ms | 60 | 8 |
+| Seguir a través de paredes | Veces que la mira sigue a menos de 3°, durante 0,75 s y 10° de giro, a un rival oculto desde hace 2 s | 0,3 cada 10 min | 1,5 → 8 cada 10 min | 60 | 5 min |
+| Retroceso repetido | Variación de la mira entre las 7 primeras balas de sus ráfagas con el mismo fusil | 2,8° | 1 → 0,4° | 40 | 6 |
+| Kills sin ver al rival | A través de humo o pared, o cegado | 8 % | 25 → 60 % | 35 | 8 |
+| Headshots | Sin francotiradores | 49 % | 75 → 95 % | 15 | 10 |
+
+- **Reacción:** el rival «aparece» cuando hay línea libre a su cabeza, pecho u hombros, sin pared ni humo, y está a menos
+  de 50° del centro de la pantalla, tras 0,25 s o más oculto. Se cuenta hasta el primer disparo de la ráfaga que le
+  acierta. Incluye el retardo de la conexión. No se mide si ya se le veía 3 s antes o si se disparó sin verle.
+- **Color de la reacción:** rojo por debajo de 280 ms de mediana; verde desde ahí; sin color con menos de 8 reacciones.
+  Solo el 10 % de las reacciones sueltas observadas baja de 280 ms, y la mediana más baja de un jugador fue 328 ms.
+- **Índice:** cada señal suma según el extremo prudente (90 %) de su intervalo, no según el valor medido, para que pocas
+  jugadas no acusen a nadie. Se combinan como 1 − Π(1 − peso × señal). Desde 20 conviene revisar; desde 50 es muy inusual.
+- **Sin índice:** con menos de 10 enfrentamientos o menos de dos señales medibles.
+- **Confianza:** media con 20 enfrentamientos y geometría; si no, baja. Una sola partida nunca da una confianza alta.
+- **Comprobación:** en las 100 actuaciones de 10 partidas reales el máximo es 9. Son las mismas con las que se ajustaron
+  los umbrales y no se sabe si alguien hacía trampas. Con trampas simuladas sobre jugadores reales, casi siempre pasan de
+  40 un aimbot en el 30 % de los enfrentamientos, reacciones de 180 ms o menos y seguir a rivales ocultos el 25 % del
+  tiempo.
+- **Lo que se escapa:** trampas usadas con disimulo. Un aimbot suavizado o en el 15 % de los tiros, o mirar a través de
+  paredes de vez en cuando, pueden dar 0.
+- **Falsas alarmas:** jugadores muy buenos, cuentas secundarias, o quien sabe dónde está el rival por el sonido o por sus
+  compañeros. La geometría no incluye puertas ni objetos móviles, y el humo se aproxima con una esfera.
+
 ## Evolución
 
 - **Por mapa y por periodo:** se suman las rondas de todas las partidas; no se promedian los promedios.
@@ -114,14 +146,14 @@ los que tendría con la proporción de ellos; ordenan los puntos.
 ## Contraste con el juego
 
 Los tests comparan cada demo de `./demos` con los contadores internos del juego y con el marcador que lee otro
-parser (`demoparser2`). Resultado con 9 partidas (90 jugadores):
+parser (`demoparser2`). Resultado con 10 partidas (100 jugadores):
 
 | Dato | Resultado | Motivo |
 | --- | --- | --- |
-| Marcador final | Igual en las 9 | |
-| Kills, asistencias, headshots | Iguales en los 90 | |
-| Muertes | Iguales en 89; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
-| Daño | Entre 1 y 29 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 2. No se compara en los 3 jugadores que abandonaron: el juego les suma la última ronda cuando ya no se puede leer. |
+| Marcador final | Igual en las 10 | |
+| Kills, asistencias, headshots | Iguales en los 100 | |
+| Muertes | Iguales en 99; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
+| Daño | Entre 1 y 29 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 2. No se compara en los 4 jugadores que abandonaron: el juego les suma la última ronda cuando ya no se puede leer. |
 | Daño de granadas | Entre −9 y +3 puntos | No determinado del todo; en parte, el mismo redondeo. |
 | Rivales cegados | De −3 a +7 | El juego aplica un criterio propio que no se puede deducir de la demo. |
 

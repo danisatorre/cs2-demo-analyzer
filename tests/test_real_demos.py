@@ -6,10 +6,12 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from cs2da import maps
 from cs2da.cli import compare
-from cs2da.metrics import advice, duels, player_rounds, summarize, utility
+from cs2da.metrics import advice, duels, player_rounds, summarize, suspicion, utility
 from cs2da.parser import DamagedDemoError, parse_demo
 from cs2da.parser.reader import file_hash, read_game_counters
+from cs2da.paths import DataPaths
 
 DEMOS = sorted((Path(__file__).parent.parent / "demos").glob("*.dem"))
 pytestmark = [pytest.mark.demo, pytest.mark.skipif(not DEMOS, reason="no hay demos en ./demos")]
@@ -130,6 +132,30 @@ def test_original_is_untouched_and_positions_are_sampled(path):
     per_second = match.positions.unique("tick")["tick"].diff().drop_nulls().min()
     assert match.info.tick_rate / per_second == 8
     assert match.positions["player_id"].null_count() == 0
+
+
+@each_demo
+def test_aim_is_recorded_up_to_each_first_shot(path):
+    match = parsed(path)
+    aim = match.aim
+    assert aim["encounter"].n_unique() > 50
+    assert (aim["tick"] <= aim["shot_tick"]).all()
+    assert aim.filter(pl.col("tick") == pl.col("shot_tick"))["encounter"].n_unique() == aim["encounter"].n_unique()
+    # Al disparar, la mira está cerca del rival al que acaba acertando.
+    last = suspicion._with_miss(aim.filter(pl.col("tick") == pl.col("shot_tick")).with_columns(suspicion._eyes()))
+    assert last["miss"].median() < 3
+
+
+@each_demo
+def test_ordinary_players_are_not_accused(path):
+    """Usa la geometría si la aplicación ya la tiene descargada."""
+    match = parsed(path)
+    mesh = maps.find_mesh(DataPaths.default(), match.info.map_name)
+    players = suspicion.analyse(match, match.positions, match.aim, maps.load_sight(mesh) if mesh else None)
+    assert len(players) == match.round_players["player_id"].n_unique()
+    assert max(p["score"] or 0 for p in players) < 20
+    if mesh:
+        assert all(200 < p["reaction"]["ms"] < 1500 for p in players if p["reaction"] and p["reaction"]["level"])
 
 
 @pytest.mark.xdist_group("damaged")

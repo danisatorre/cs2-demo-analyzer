@@ -265,3 +265,34 @@ def estimate_played_at(file_name: str, file_time: datetime) -> tuple[datetime, s
         if _CS2_LAUNCH <= date <= file_time + timedelta(days=1):
             return date, "match_id"
     return file_time, "file"
+
+
+def first_shots(damages: pl.DataFrame, shots: pl.DataFrame, tick_rate: float) -> pl.DataFrame:
+    """Primer disparo de la ráfaga con la que cada jugador empieza a acertar a un rival.
+
+    Un enfrentamiento nuevo con el mismo rival exige 3 s sin acertarle. Una ráfaga se corta con 0,4 s sin disparar.
+    """
+    pair = ["round", "attacker_id", "victim_id"]
+    hits = (
+        damages.filter(pl.col("attacker_side") != pl.col("victim_side"))
+        .sort("tick")
+        .with_columns(gap=pl.col("tick").diff().over(pair))
+        .filter(pl.col("gap").is_null() | (pl.col("gap") > 3 * tick_rate))
+        .select("round", "tick", "weapon", "victim_id", player_id="attacker_id")
+    )
+    who = ["round", "player_id"]
+    bursts = shots.sort("tick").with_columns(
+        burst=(pl.col("tick").diff().over(who).fill_null(1_000_000) > 0.4 * tick_rate).cum_sum().over(who)
+    )
+    bursts = bursts.with_columns(shot_tick=pl.col("tick").min().over(*who, "burst")).select(
+        *who, "tick", "shot_tick", fired="weapon"
+    )
+    # El daño llega en el mismo tick del disparo o en el siguiente.
+    return (
+        hits.join_asof(bursts, on="tick", by=who, strategy="backward", tolerance=2, check_sortedness=False)
+        .filter(pl.col("shot_tick").is_not_null())
+        .select("round", "shot_tick", "player_id", "victim_id", weapon="fired")
+        .unique(["shot_tick", "player_id", "victim_id"])
+        .sort("shot_tick", "player_id", "victim_id")
+        .with_columns(encounter=pl.int_range(pl.len(), dtype=pl.Int32))
+    )

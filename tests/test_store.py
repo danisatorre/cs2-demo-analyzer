@@ -63,6 +63,15 @@ def test_grenade_paths_and_effects_survive_the_round_trip(db, paths):
     assert_frame_equal(store.load_trajectories(db, match_id, 1), match.trajectories.head(2))
 
 
+def test_aim_and_shots_survive_the_round_trip(db, paths):
+    aim = frame([{"encounter": 0, "round": 1, "tick": 5, "player_id": "t1", "yaw": 1.5}], model.AIM)
+    shot = {"round": 1, "tick": 5, "player_id": "t1", "weapon": "ak47", "yaw": 1.5, "pitch": -2.0}
+    match = replace(sample(), aim=aim, shots=frame([shot], model.SHOTS))
+    loaded = store.load_match(db, store.save_match(db, paths, match))
+    assert_frame_equal(loaded.shots, match.shots)
+    assert_frame_equal(store.load_aim(paths, loaded), aim)
+
+
 def test_stored_metrics_equal_the_calculated_ones(db, paths):
     match = sample()
     match_id = store.save_match(db, paths, match)
@@ -118,7 +127,7 @@ def test_delete_removes_events_and_positions_but_not_other_matches(db, paths):
     tables = ("rounds", "round_players", "kills", "damages", "blinds", "grenades", "match_players")
     for table in tables:
         assert {r[0] for r in db.execute(f"SELECT match_id FROM {table}")} == {second}, table
-    assert [p.stem for p in paths.positions.iterdir()] == ["b"]
+    assert {p.name for p in paths.positions.iterdir()} == {"b.parquet", "b.aim.parquet"}
 
 
 def test_players_use_the_latest_name_and_leave_bots_out(db, paths):

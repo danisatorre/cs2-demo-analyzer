@@ -9,7 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import polars as pl
-from awpy import Demo
+from awpy import WEAPONS, Demo
 
 from . import model
 from .errors import DamagedDemoError, DemoError, EmptyMatchError, NotADemoError
@@ -21,6 +21,7 @@ from .normalize import (
     estimate_played_at,
     fill_authors,
     fill_sides,
+    first_shots,
     hostage_events,
     late_purchases,
     player_id_expr,
@@ -32,6 +33,7 @@ from .normalize import (
 
 SAMPLES_PER_SECOND = 8
 TRAJECTORY_POINTS_PER_SECOND = 16
+AIM_SECONDS = 3  # cuánto se guarda antes del primer disparo de cada enfrentamiento
 LATE_BUY_SECONDS = 20  # en competitivo se puede comprar hasta entonces tras la congelación
 _THROW_TYPES = {
     "weapon_flashbang": "flash",
@@ -95,6 +97,9 @@ def _parse(path: Path, on_progress: Progress) -> model.ParsedMatch:
     rounds, round_players = _with_teams(rounds, round_players)
 
     trajectories = _trajectories(demo, rounds)
+    on_progress("Leyendo la puntería", 0.6)
+    damages = _damages(demo, rounds, round_players)
+    shots = _shots(demo, rounds)
 
     header = demo.header
     played_at, source = estimate_played_at(path.name, datetime.fromtimestamp(path.stat().st_mtime, UTC))
@@ -113,13 +118,15 @@ def _parse(path: Path, on_progress: Progress) -> model.ParsedMatch:
         rounds=rounds,
         round_players=round_players,
         kills=_kills(demo, rounds, round_players),
-        damages=_damages(demo, rounds, round_players),
+        damages=damages,
         blinds=_shape(assign_round(_actors(demo.blinds), rounds), model.BLINDS),
         throws=_throws(demo, rounds),
         bomb=_bomb(demo, rounds),
         effects=_effects(demo, rounds, trajectories),
         positions=_shape(positions, model.POSITIONS),
         trajectories=trajectories,
+        aim=_aim(demo, damages, shots, tick_rate),
+        shots=shots,
     )
 
 
@@ -145,7 +152,8 @@ def _complete_authors(demo: Demo, frame: pl.DataFrame, event: str) -> pl.DataFra
 def _kills(demo: Demo, rounds: pl.DataFrame, players: pl.DataFrame) -> pl.DataFrame:
     squares = [(pl.col(f"attacker_{a}") - pl.col(f"victim_{a}")).cast(pl.Float64) ** 2 for a in "xyz"]
     frame = _actors(_complete_authors(demo, demo.kills, "player_death"), "assister").with_columns(
-        distance_m=(squares[0] + squares[1] + squares[2]).sqrt() * model.UNITS_TO_METERS
+        distance_m=(squares[0] + squares[1] + squares[2]).sqrt() * model.UNITS_TO_METERS,
+        through_smoke=pl.col("thrusmoke"),
     )
     return _shape(fill_sides(assign_round(frame, rounds), players), model.KILLS)
 
@@ -157,6 +165,40 @@ def _damages(demo: Demo, rounds: pl.DataFrame, players: pl.DataFrame) -> pl.Data
         hitgroup=pl.col("hitgroup_name"),
     )
     return _shape(cap_damage(fill_sides(assign_round(frame, rounds), players)), model.DAMAGES)
+
+
+def _shots(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    frame = demo.shots.with_columns(
+        weapon=pl.col("weapon").str.strip_prefix("weapon_"), player_id=player_id_expr("steamid", "name")
+    ).filter(pl.col("weapon").is_in(WEAPONS) & pl.col("player_id").is_not_null())
+    return _shape(assign_round(frame, rounds), model.SHOTS).sort("tick", "player_id")
+
+
+def _aim(demo: Demo, damages: pl.DataFrame, shots: pl.DataFrame, tick_rate: float) -> pl.DataFrame:
+    """Atacante y víctima en cada tick de los segundos previos al primer disparo de cada enfrentamiento."""
+    encounters = first_shots(damages, shots, tick_rate)
+    before = round(AIM_SECONDS * tick_rate)
+    windows = encounters.with_columns(
+        tick=pl.int_ranges(pl.col("shot_tick") - before, pl.col("shot_tick") + 1)
+    ).explode("tick")
+    if windows.is_empty():
+        return pl.DataFrame(schema=model.AIM)
+    # Sin filtrar por vida: si el primer disparo mata, en ese tick la víctima ya está a cero.
+    state = demo.snapshots(ticks=windows["tick"].unique().sort().to_list()).select(
+        pl.col("tick").cast(pl.Int32),
+        "x",
+        "y",
+        "z",
+        "yaw",
+        "pitch",
+        player_id=player_id_expr("steamid", "name"),
+        crouched="is_crouched",
+    )
+    victim = state.select(
+        "tick", victim_id="player_id", victim_x="x", victim_y="y", victim_z="z", victim_crouched="crouched"
+    )
+    frame = windows.with_columns(pl.col("tick").cast(pl.Int32)).join(state, on=["tick", "player_id"])
+    return _shape(frame.join(victim, on=["tick", "victim_id"]), model.AIM).sort("encounter", "tick")
 
 
 def _throws(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
@@ -245,12 +287,14 @@ def _positions(demo: Demo, rounds: pl.DataFrame, tick_rate: float) -> pl.DataFra
         "y",
         "z",
         "yaw",
+        "pitch",
         "health",
         "has_bomb",
         "money",
         player_id=player_id_expr("steamid", "name"),
         side=side_expr("side"),
         weapon="active_weapon",
+        crouched="is_crouched",
     ).filter(pl.col("side").is_not_null() & pl.col("player_id").is_not_null())
     return assign_round(frame, rounds)
 
@@ -307,7 +351,11 @@ def read_game_counters(path: str | Path) -> pl.DataFrame:
     Lee todos los ticks y llega a unos 850 MB de RAM: no se usa en el análisis normal.
     """
     demo = Demo(str(path))
-    end = clean_rounds(demo.rounds)["end_tick"].max()
+    last = clean_rounds(demo.rounds).sort("round").row(-1, named=True)
+    end, limit = last["end_tick"], last["end_tick"] + 60
+    # Tras una rendición no hay final normal: el daño de la última ronda se suma al empezar la siguiente.
+    if demo.rounds["start_tick"].max() > end:
+        end = limit = last["close_tick"]
     fields = {
         "kills": "m_iKills",
         "deaths": "m_iDeaths",
@@ -321,7 +369,7 @@ def read_game_counters(path: str | Path) -> pl.DataFrame:
         demo.ticks(["name", *(_STATS + field for field in fields.values())])
         # El juego suma el daño al cerrar la ronda; más tarde añade las desconexiones.
         # De quien se fue antes queda lo último que marcaba.
-        .filter(pl.col("tick") <= end + 60)
+        .filter(pl.col("tick") <= limit)
         .sort("tick")
         .group_by("steamid")
         .agg(

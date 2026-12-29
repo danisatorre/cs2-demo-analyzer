@@ -15,7 +15,7 @@ from ..parser import model
 from ..paths import DataPaths
 
 # Súbela al cambiar lo que se extrae o cómo se calcula: marca las partidas que conviene reimportar.
-DATA_VERSION = 4
+DATA_VERSION = 5
 
 _EVENTS = {
     "kills": ("kills", model.KILLS),
@@ -24,6 +24,7 @@ _EVENTS = {
     "throws": ("grenades", model.THROWS),
     "bomb": ("bomb_events", model.BOMB),
     "effects": ("grenade_effects", model.EFFECTS),
+    "shots": ("shots", model.SHOTS),
 }
 
 
@@ -46,7 +47,7 @@ def find_current(connection: sqlite3.Connection, sha256: str) -> int | None:
 
 
 def save_match(connection: sqlite3.Connection, paths: DataPaths, match: model.ParsedMatch) -> int:
-    """Guarda la partida completa o nada. Las posiciones van a un Parquet aparte.
+    """Guarda la partida completa o nada. Las posiciones y la puntería van a archivos Parquet aparte.
 
     Si existe con una versión de datos anterior, la sustituye y conserva su id y la fecha corregida a mano.
     """
@@ -60,10 +61,11 @@ def save_match(connection: sqlite3.Connection, paths: DataPaths, match: model.Pa
     teams = dict(match.round_players.select("player_id", "team").iter_rows())
     names = match.names()
 
-    target = paths.positions_file(info.sha256)
-    temporary = target.with_suffix(f".{os.getpid()}.tmp")
+    files = {paths.positions_file(info.sha256): match.positions, paths.aim_file(info.sha256): match.aim}
+    temporary = {target: target.with_suffix(f".{os.getpid()}.tmp") for target in files}
     try:
-        match.positions.write_parquet(temporary, compression="zstd")
+        for target, frame in files.items():
+            frame.write_parquet(temporary[target], compression="zstd")
         with connection:
             score = match.score
             played_at = info.played_at.astimezone(UTC).isoformat(timespec="seconds")
@@ -93,9 +95,11 @@ def save_match(connection: sqlite3.Connection, paths: DataPaths, match: model.Pa
             for attribute, (table, _) in _EVENTS.items():
                 _insert(connection, table, match_id, getattr(match, attribute))
             _insert(connection, "trajectories", match_id, match.trajectories)
-            os.replace(temporary, target)
+            for target, written in temporary.items():
+                os.replace(written, target)
     finally:
-        temporary.unlink(missing_ok=True)
+        for written in temporary.values():
+            written.unlink(missing_ok=True)
     return match_id
 
 
@@ -122,7 +126,7 @@ def _select(
 
 
 def load_match(connection: sqlite3.Connection, match_id: int) -> model.ParsedMatch | None:
-    """Reconstruye la partida para las métricas. No carga posiciones ni recorridos, que quedan vacíos."""
+    """Reconstruye la partida para las métricas. No carga posiciones, puntería ni recorridos, que quedan vacíos."""
     row = connection.execute("SELECT * FROM matches WHERE id = ?", (match_id,)).fetchone()
     if row is None:
         return None
@@ -142,6 +146,7 @@ def load_match(connection: sqlite3.Connection, match_id: int) -> model.ParsedMat
         round_players=_select(connection, "round_players", model.ROUND_PLAYERS, *where, "round, side, name"),
         positions=pl.DataFrame(schema=model.POSITIONS),
         trajectories=pl.DataFrame(schema=model.TRAJECTORIES),
+        aim=pl.DataFrame(schema=model.AIM),
         **{
             attribute: _select(connection, table, schema, *where, "id")
             for attribute, (table, schema) in _EVENTS.items()
@@ -155,6 +160,14 @@ def load_positions(paths: DataPaths, match: model.ParsedMatch, **where: str | in
     if not file.is_file():
         raise FileNotFoundError(file)
     return pl.scan_parquet(file).filter(**where).collect()
+
+
+def load_aim(paths: DataPaths, match: model.ParsedMatch) -> pl.DataFrame:
+    """Puntería guardada de todos los enfrentamientos. Lanza FileNotFoundError si se ha borrado el archivo."""
+    file = paths.aim_file(match.info.sha256)
+    if not file.is_file():
+        raise FileNotFoundError(file)
+    return pl.read_parquet(file)
 
 
 def load_trajectories(connection: sqlite3.Connection, match_id: int, number: int) -> pl.DataFrame:
@@ -233,7 +246,8 @@ def delete_match(connection: sqlite3.Connection, paths: DataPaths, match_id: int
         return False
     with connection:
         connection.execute("DELETE FROM matches WHERE id = ?", (match_id,))
-    paths.positions_file(row["sha256"]).unlink(missing_ok=True)
+    for file in (paths.positions_file(row["sha256"]), paths.aim_file(row["sha256"])):
+        file.unlink(missing_ok=True)
     return True
 
 

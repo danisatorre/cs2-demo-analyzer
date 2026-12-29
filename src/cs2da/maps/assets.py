@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import socket
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from types import ModuleType
 
 from ..paths import DataPaths
 from .radar import Radar
@@ -16,7 +19,7 @@ _lock = threading.Lock()
 
 
 class DownloadError(Exception):
-    """No se han podido obtener los radares. El mensaje se muestra al usuario."""
+    """No se han podido obtener los datos de un mapa. El mensaje se muestra al usuario."""
 
 
 def find_radar(paths: DataPaths, map_name: str) -> Radar | None:
@@ -45,32 +48,35 @@ def _read(folder: Path, map_name: str) -> Radar | None:
 
 def download(paths: DataPaths, map_name: str) -> Radar:
     """Descarga la última versión de los radares, que incluye todos los mapas."""
-    with _lock:
+    with fetching(paths.maps, "No hay radar disponible para este mapa.") as data:
         found = find_radar(paths, map_name)
         if found:
             return found
-        _fetch(paths.maps, map_name)
+        version = int(data.latest_version())
+        data.map_data(version)
+        data.radar_path(map_name, version)
     found = find_radar(paths, map_name)
     if found is None:
         raise DownloadError("No hay radar disponible para este mapa.")
     return found
 
 
-def _fetch(folder: Path, map_name: str) -> None:
+@contextmanager
+def fetching(folder: Path, missing: str) -> Iterator[ModuleType]:
+    """Presta ``awpy.data`` apuntando a ``folder``, una descarga cada vez, y explica sus errores."""
     from awpy import data
 
-    data.AWPY_DATA_DIR = folder
-    previous = socket.getdefaulttimeout()
-    socket.setdefaulttimeout(_TIMEOUT_SECONDS)  # awpy no pone límite y podría esperar para siempre
-    try:
-        version = int(data.latest_version())
-        data.map_data(version)
-        data.radar_path(map_name, version)
-    except FileNotFoundError as error:
-        raise DownloadError("No hay radar disponible para este mapa.") from error
-    except (OSError, RuntimeError, ValueError) as error:
-        raise DownloadError(
-            "No se han podido descargar los radares. Comprueba la conexión a internet y vuelve a intentarlo."
-        ) from error
-    finally:
-        socket.setdefaulttimeout(previous)
+    with _lock:
+        data.AWPY_DATA_DIR = folder
+        previous = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(_TIMEOUT_SECONDS)  # awpy no pone límite y podría esperar para siempre
+        try:
+            yield data
+        except FileNotFoundError as error:
+            raise DownloadError(missing) from error
+        except (OSError, RuntimeError, ValueError) as error:
+            raise DownloadError(
+                "No se ha podido completar la descarga. Comprueba la conexión a internet y vuelve a intentarlo."
+            ) from error
+        finally:
+            socket.setdefaulttimeout(previous)
