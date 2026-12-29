@@ -1,0 +1,70 @@
+# Definición de las métricas
+
+Código: `src/cs2da/metrics/`. Todos los totales salen de una tabla con una fila por jugador y ronda, así que
+la suma de CT y T siempre es el total.
+
+## Qué se cuenta
+
+- **Rondas:** se excluyen el calentamiento, las rondas de cuchillo y las anteriores a un reinicio o a una copia
+  de seguridad restaurada.
+- **Eventos de una ronda:** desde que acaba el tiempo de compra hasta que empieza la ronda siguiente. Las kills de
+  los segundos posteriores al final cuentan, igual que en el marcador del juego. Lo posterior a la partida, no.
+- **Rondas jugadas:** aquellas en las que el jugador estuvo vivo en algún momento antes de decidirse la ronda.
+- **Rival:** jugador del bando contrario. El fuego amigo y los suicidios no suman kills, daño ni duelos.
+- **Equipos:** A es el que empieza de CT. Se sigue a los jugadores en lugar de contar rondas, por lo que el cambio
+  de bando y las prórrogas no dependen del formato.
+- **Bots:** no tienen SteamID, así que se identifican por nombre (`BOT:<nombre>`).
+
+## Combate
+
+| Métrica | Definición |
+| --- | --- |
+| Kill | Baja de un rival. |
+| Muerte | Cualquier muerte, también por compañero, suicidio, caída o desconexión en plena ronda. |
+| Asistencia | La que registra el juego, incluida la de flash, si la víctima era rival del asistente. |
+| % headshots | Kills con headshot / kills. Sin kills no hay porcentaje. |
+| ADR | Daño a rivales / rondas jugadas. Cada impacto se limita a la vida que quedaba. |
+| Primera kill / muerte | Quien mata y quien muere en la primera baja entre rivales de la ronda. |
+| Trade | Matar, en 5 s o menos, al rival que acaba de matar a un compañero. |
+| Muerte vengada | Muerte cuyo autor cae ante un compañero de la víctima en 5 s o menos. |
+| KAST | % de rondas jugadas con kill, asistencia, supervivencia o muerte vengada. |
+| Clutch | Quedarse como último vivo del equipo con al menos un rival vivo y la ronda sin decidir. |
+| Multikill | Rondas con exactamente 2, 3 o 4 kills, o con 5 o más. |
+
+- **Trades:** una kill puede vengar varias muertes, pero es un solo trade para quien la hace.
+- **Clutch 1vN:** N son los rivales vivos en ese instante y no cambia después. Se gana si el equipo gana la ronda.
+  En un 1 contra 1 pueden tener clutch los dos.
+
+## Duelos
+
+Un duelo es cada kill entre el jugador y un rival. No incluye los enfrentamientos sin baja. El arma es la que mató.
+La distancia es la recta en 3D entre ambos (1 unidad del juego = 0,0254 m, comprobado con la distancia que
+registra la propia demo).
+
+## Granadas
+
+- **Lanzamientos:** disparos registrados de cada granada. Molotov e incendiaria van juntas.
+- **Daño:** a rivales, limitado a la vida que quedaba. El fuego va aparte de la HE.
+- **Cegados:** cada vez que una flash ciega a alguien, por breve que sea. La duración es la inicial del efecto.
+  Rivales, compañeros y uno mismo se cuentan por separado.
+
+## Contraste con el juego
+
+Los tests comparan cada demo de `./demos` con los contadores internos del juego y con el marcador que lee otro
+parser (`demoparser2`). Resultado con 3 partidas (30 jugadores):
+
+| Dato | Resultado | Motivo |
+| --- | --- | --- |
+| Marcador final | Igual en las 3 | |
+| Kills, asistencias, headshots | Iguales en los 30 | |
+| Muertes | Iguales en 29; una menos en 1 | El juego cuenta como muerte desconectarse durante el tiempo de compra; aquí no. |
+| Daño | Entre 2 y 25 puntos menos por partida | El juego suma decimales y la demo registra enteros. Es 0 cuando el jugador hizo él solo todo el daño de sus bajas y crece con los impactos parciales. En ADR es menos de 1,5. |
+| Daño de granadas | Entre −8 y +3 puntos | No determinado del todo; en parte, el mismo redondeo. |
+| Rivales cegados | De −3 a +7 | El juego aplica un criterio propio que no se puede deducir de la demo. |
+
+## Limitaciones conocidas
+
+- **Sin demo real para comprobarlo:** prórrogas, bots, reinicios y jugadores que controlan un bot. Los tres primeros
+  tienen tests sintéticos; el último no está tratado.
+- **Fecha:** la demo no la incluye. En las demos oficiales se estima con el ID del nombre del archivo (relación
+  observada, no documentada por Valve); en las demás se usa la fecha del archivo.

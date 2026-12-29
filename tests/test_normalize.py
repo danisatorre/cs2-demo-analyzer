@@ -1,0 +1,117 @@
+from datetime import UTC, datetime
+
+import polars as pl
+import pytest
+
+from cs2da.parser import NotADemoError, parse_demo
+from cs2da.parser.normalize import (
+    assign_round,
+    assign_teams,
+    cap_damage,
+    clean_rounds,
+    estimate_played_at,
+    player_id_expr,
+)
+
+
+def raw_round(number, start, *, winner="terrorist", knife=False, last=False):
+    return {
+        "round_num": number, "start_tick": start, "freeze_end_tick": start + 100, "end_tick": start + 800,
+        "official_end_tick": None if last else start + 1000, "winner_side": winner,
+        "reason_name": "ct_win", "is_knife_round": knife,
+    }  # fmt: skip
+
+
+def test_restart_discards_the_rounds_played_before():
+    raw = pl.DataFrame([raw_round(1, 0), raw_round(2, 1000), raw_round(1, 2000), raw_round(2, 3000, last=True)])
+    rounds = clean_rounds(raw)
+    assert rounds["start_tick"].to_list() == [2000, 3000]
+    assert rounds["round"].to_list() == [1, 2]
+
+
+def test_round_backup_replays_only_the_restored_rounds():
+    raw = pl.DataFrame([raw_round(1, 0), raw_round(2, 1000), raw_round(3, 2000), raw_round(2, 3000)])
+    assert clean_rounds(raw)["start_tick"].to_list() == [0, 3000]
+
+
+def test_knife_round_is_removed_and_numbers_are_consecutive():
+    raw = pl.DataFrame([raw_round(1, 0, knife=True), raw_round(2, 1000), raw_round(3, 2000)])
+    rounds = clean_rounds(raw)
+    assert rounds.select("round", "start_tick").rows() == [(1, 1000), (2, 2000)]
+
+
+def test_events_outside_live_play_are_dropped():
+    rounds = clean_rounds(pl.DataFrame([raw_round(1, 1000), raw_round(2, 2000, last=True)]))
+    ticks = [50, 1050, 1100, 1900, 2000, 2100, 2800, 2801]
+    #        calentamiento, compra, inicio, tras el final, compra, inicio, último tick, tras la partida
+    result = assign_round(pl.DataFrame({"tick": ticks}), rounds)
+    assert result.select("tick", "round").rows() == [(1100, 1), (1900, 1), (2100, 2), (2800, 2)]
+
+
+def roster(ct, t):
+    return {p: "CT" for p in ct} | {p: "T" for p in t}
+
+
+def test_teams_follow_players_through_halftime_and_overtime():
+    a, b = ("a1", "a2", "a3", "a4", "a5"), ("b1", "b2", "b3", "b4", "b5")
+    # 12 + 12 rondas y dos prórrogas de 3 + 3.
+    ct_by_round = [a] * 12 + [b] * 12 + [b] * 3 + [a] * 3 + [a] * 3 + [b] * 3
+    rosters = {n: roster(ct, b if ct is a else a) for n, ct in enumerate(ct_by_round, 1)}
+    expected = ["A" if ct is a else "B" for ct in ct_by_round]
+    assert list(assign_teams(rosters).values()) == expected
+
+
+def test_teams_survive_disconnections_and_substitutes():
+    rosters = {
+        1: roster(("a1", "a2"), ("b1", "b2")),
+        2: roster(("a1", "a3"), ("b1",)),  # a2 se va y entra a3
+        3: roster(("b1", "b3"), ("a3",)),  # cambio de bando; a1 ausente
+        4: {},  # nadie registrado: se mantiene la asignación anterior
+    }
+    assert assign_teams(rosters) == {1: "A", 2: "A", 3: "B", 4: "B"}
+
+
+def test_damage_is_capped_at_the_remaining_health_and_resets_each_round():
+    hits = pl.DataFrame(
+        {
+            "round": [1, 1, 1, 2],
+            "victim_id": ["x", "x", "y", "x"],
+            "dmg_health": [91, 84, 400, 120],
+            "health_post": [9, 0, 0, 0],
+        }
+    )
+    assert cap_damage(hits)["damage"].to_list() == [91, 9, 100, 100]
+
+
+def test_player_ids_are_text_and_bots_are_told_apart():
+    frame = pl.DataFrame(
+        {"s": [76561190000000001, 0, 0, None], "n": ["Yo", "Bot Ana", "Bot Leo", None]},
+        schema={"s": pl.UInt64, "n": pl.String},
+    )
+    ids = frame.select(player_id_expr("s", "n").alias("id"))["id"].to_list()
+    assert ids == ["76561190000000001", "BOT:Bot Ana", "BOT:Bot Leo", None]
+
+
+def test_date_comes_from_the_match_id_only_when_plausible():
+    file_time = datetime(2026, 12, 29, tzinfo=UTC)
+    name = "match730_003862000000000000000_0000000001_001.dem"
+    assert estimate_played_at(name, file_time) == (datetime(2026, 12, 27, 15, 4, 51, tzinfo=UTC), "match_id")
+    assert estimate_played_at(name, datetime(2025, 1, 1, tzinfo=UTC))[1] == "file"
+    assert estimate_played_at("match730_000000000000000000001_1_1.dem", file_time) == (file_time, "file")
+    assert estimate_played_at("faceit.dem", file_time) == (file_time, "file")
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [(b"", "no es una demo"), (b"hola" * 100, "no es una demo"), (b"HL2DEMO\0" + b"\0" * 100, "CS:GO")],
+)
+def test_files_that_are_not_cs2_demos(tmp_path, content, message):
+    path = tmp_path / "x.dem"
+    path.write_bytes(content)
+    with pytest.raises(NotADemoError, match=message):
+        parse_demo(path)
+
+
+def test_missing_file(tmp_path):
+    with pytest.raises(NotADemoError, match="No existe"):
+        parse_demo(tmp_path / "nada.dem")

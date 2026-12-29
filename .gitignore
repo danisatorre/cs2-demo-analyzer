@@ -1,0 +1,19 @@
+# Demos y datos personales
+demos/
+*.dem
+*.db
+*.sqlite*
+*.parquet
+
+# Builds
+build/
+dist/
+*.spec.bak
+node_modules/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

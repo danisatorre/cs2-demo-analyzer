@@ -1,0 +1,230 @@
+"""Lectura de demos con awpy. Es el único módulo que conoce su API."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import UTC, datetime
+from importlib.metadata import version
+from pathlib import Path
+
+import polars as pl
+from awpy import Demo
+
+from . import model
+from .errors import DamagedDemoError, DemoError, EmptyMatchError, NotADemoError
+from .normalize import (
+    assign_round,
+    assign_teams,
+    cap_damage,
+    clean_rounds,
+    estimate_played_at,
+    player_id_expr,
+    side_expr,
+)
+
+SAMPLES_PER_SECOND = 8
+_THROW_TYPES = {
+    "weapon_flashbang": "flash",
+    "weapon_hegrenade": "he",
+    "weapon_smokegrenade": "smoke",
+    "weapon_molotov": "molotov",
+    "weapon_incgrenade": "molotov",
+    "weapon_decoy": "decoy",
+}
+_STATS = "m_pActionTrackingServices.m_matchStats."
+
+
+def file_hash(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def check_format(path: Path) -> None:
+    """Descarta deprisa lo que no es una demo de CS2."""
+    if not path.is_file():
+        raise NotADemoError(f"No existe el archivo «{path.name}».")
+    with path.open("rb") as file:
+        magic = file.read(8)
+    if magic.startswith(b"HL2DEMO"):
+        raise NotADemoError("Es una demo de CS:GO. Solo se admiten demos de Counter-Strike 2.")
+    if magic != b"PBDEMS2\0":
+        raise NotADemoError("El archivo no es una demo de Counter-Strike 2.")
+
+
+def parse_demo(path: str | Path) -> model.ParsedMatch:
+    """Lee una demo completa. No modifica el archivo."""
+    path = Path(path)
+    check_format(path)
+    try:
+        return _parse(path)
+    except (DemoError, MemoryError, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:  # el núcleo en Rust puede lanzar PanicException
+        raise DamagedDemoError(
+            f"La demo está dañada, incompleta o es de una versión no compatible. Detalle: {error}"
+        ) from error
+
+
+def _parse(path: Path) -> model.ParsedMatch:
+    demo = Demo(str(path))
+    rounds = clean_rounds(demo.rounds)
+    if rounds.is_empty():
+        raise EmptyMatchError("La demo no contiene ninguna ronda terminada.")
+    # Se piden juntos para que awpy los lea en una sola pasada.
+    demo.load("kills", "damages", "blinds", "bomb", "shots")
+
+    tick_rate = float(demo.tick_rate)
+    positions = _positions(demo, rounds, tick_rate)
+    round_players = _round_players(demo, rounds, positions)
+    rounds, round_players = _with_teams(rounds, round_players)
+
+    header = demo.header
+    played_at, source = estimate_played_at(path.name, datetime.fromtimestamp(path.stat().st_mtime, UTC))
+    info = model.MatchInfo(
+        file_name=path.name,
+        sha256=file_hash(path),
+        map_name=header["map_name"],
+        tick_rate=tick_rate,
+        played_at=played_at,
+        played_at_source=source,
+        server_name=header.get("server_name"),
+        parser_version=f"awpy {version('awpy')}",
+    )
+    return model.ParsedMatch(
+        info=info,
+        rounds=rounds,
+        round_players=round_players,
+        kills=_kills(demo, rounds),
+        damages=_damages(demo, rounds),
+        blinds=_shape(assign_round(_actors(demo.blinds), rounds), model.BLINDS),
+        throws=_throws(demo, rounds),
+        bomb=_bomb(demo, rounds),
+        positions=_shape(positions, model.POSITIONS),
+    )
+
+
+def _shape(frame: pl.DataFrame, schema: dict) -> pl.DataFrame:
+    return frame.select(pl.col(name).cast(dtype) for name, dtype in schema.items())
+
+
+def _actors(frame: pl.DataFrame, *extra: str) -> pl.DataFrame:
+    columns = []
+    for who in ("attacker", "victim", *extra):
+        columns.append(player_id_expr(f"{who}_steamid", f"{who}_name").alias(f"{who}_id"))
+        columns.append(side_expr(f"{who}_side").alias(f"{who}_side"))
+    return frame.with_columns(columns)
+
+
+def _kills(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    squares = [(pl.col(f"attacker_{a}") - pl.col(f"victim_{a}")).cast(pl.Float64) ** 2 for a in "xyz"]
+    frame = _actors(demo.kills, "assister").with_columns(
+        distance_m=(squares[0] + squares[1] + squares[2]).sqrt() * model.UNITS_TO_METERS
+    )
+    return _shape(assign_round(frame, rounds), model.KILLS)
+
+
+def _damages(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    frame = _actors(demo.damages).with_columns(
+        # Sin arma: caída, bomba o desconexión.
+        weapon=pl.when(pl.col("weapon") == "").then(pl.lit("world")).otherwise(pl.col("weapon")),
+        hitgroup=pl.col("hitgroup_name"),
+    )
+    return _shape(cap_damage(assign_round(frame, rounds)), model.DAMAGES)
+
+
+def _throws(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    frame = demo.shots.filter(pl.col("weapon").is_in(list(_THROW_TYPES))).with_columns(
+        type=pl.col("weapon").replace_strict(_THROW_TYPES, default=None, return_dtype=pl.String),
+        player_id=player_id_expr("steamid", "name"),
+        side=side_expr("side"),
+    )
+    return _shape(assign_round(frame, rounds), model.THROWS)
+
+
+def _bomb(demo: Demo, rounds: pl.DataFrame) -> pl.DataFrame:
+    frame = demo.bomb.with_columns(player_id=player_id_expr("steamid", "name"), site=pl.col("bombsite"))
+    return _shape(assign_round(frame, rounds), model.BOMB)
+
+
+def _positions(demo: Demo, rounds: pl.DataFrame, tick_rate: float) -> pl.DataFrame:
+    snapshots = demo.snapshots(
+        every=max(1, round(tick_rate / SAMPLES_PER_SECOND)),
+        start_tick=rounds["freeze_end_tick"].min(),
+        end_tick=rounds["close_tick"].max(),
+    )
+    frame = snapshots.select(
+        "tick",
+        "name",
+        "x",
+        "y",
+        "z",
+        "yaw",
+        "health",
+        "has_bomb",
+        player_id=player_id_expr("steamid", "name"),
+        side=side_expr("side"),
+        weapon="active_weapon",
+    ).filter(pl.col("side").is_not_null() & pl.col("player_id").is_not_null())
+    return assign_round(frame, rounds)
+
+
+def _round_players(demo: Demo, rounds: pl.DataFrame, positions: pl.DataFrame) -> pl.DataFrame:
+    """Quién jugó cada ronda: quien estuvo vivo en algún momento antes de que se decidiera."""
+    played = (
+        positions.join(rounds.select("round", "end_tick"), on="round")
+        .filter((pl.col("health") > 0) & (pl.col("tick") <= pl.col("end_tick")))
+        .sort("tick")
+        .group_by("round", "player_id", maintain_order=True)
+        .agg(pl.col("name").last(), pl.col("side").first())
+    )
+    economy = (
+        demo.snapshots(ticks=rounds["freeze_end_tick"].to_list())
+        .with_columns(player_id=player_id_expr("steamid", "name"))
+        .join(rounds.select("round", tick="freeze_end_tick"), on="tick")
+        .select("round", "player_id", "equipment_value", "money")
+        .unique(["round", "player_id"], keep="first")
+    )
+    return played.join(economy, on=["round", "player_id"], how="left")
+
+
+def _with_teams(rounds: pl.DataFrame, players: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+    rosters: dict[int, dict[str, str]] = {number: {} for number in rounds["round"]}
+    for number, player, side in players.select("round", "player_id", "side").iter_rows():
+        rosters[number][player] = side
+    ct_team = assign_teams(rosters)
+    rounds = rounds.with_columns(ct_team=pl.Series([ct_team[n] for n in rounds["round"]], dtype=pl.String))
+    t_team = pl.when(pl.col("ct_team") == "A").then(pl.lit("B")).otherwise(pl.lit("A"))
+    rounds = rounds.with_columns(
+        winner_team=pl.when(pl.col("winner") == "CT").then(pl.col("ct_team")).otherwise(t_team)
+    )
+    players = players.join(rounds.select("round", "ct_team"), on="round").with_columns(
+        team=pl.when(pl.col("side") == "CT").then(pl.col("ct_team")).otherwise(t_team)
+    )
+    return _shape(rounds, model.ROUNDS), _shape(players, model.ROUND_PLAYERS).sort("round", "side", "name")
+
+
+def read_game_counters(path: str | Path) -> pl.DataFrame:
+    """Contadores internos del propio juego al acabar la partida, solo para validar.
+
+    Lee todos los ticks y llega a unos 850 MB de RAM: no se usa en el análisis normal.
+    """
+    demo = Demo(str(path))
+    end = clean_rounds(demo.rounds)["end_tick"].max()
+    fields = {
+        "kills": "m_iKills",
+        "deaths": "m_iDeaths",
+        "assists": "m_iAssists",
+        "damage": "m_iDamage",
+        "headshots": "m_iHeadShotKills",
+        "utility_damage": "m_iUtilityDamage",
+        "enemies_flashed": "m_iEnemiesFlashed",
+    }
+    return (
+        demo.ticks(["name", *(_STATS + field for field in fields.values())])
+        # El juego suma el daño al cerrar la ronda; más tarde añade las desconexiones.
+        .filter(pl.col("tick").is_between(end, end + 60))
+        .sort("tick")
+        .group_by("steamid")
+        .agg(pl.col("name").last(), *(pl.col(_STATS + f).drop_nulls().last().alias(k) for k, f in fields.items()))
+        .select(pl.col("steamid").cast(pl.String).alias("player_id"), pl.exclude("steamid"))
+    )

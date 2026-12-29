@@ -1,0 +1,35 @@
+[project]
+name = "cs2-demo-analyzer"
+version = "0.1.0"
+description = "Analiza demos de Counter-Strike 2 y muestra en qué fallas"
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = ["awpy==3.7.0", "polars>=2.0,<3"]
+
+[project.scripts]
+cs2da = "cs2da.cli:main"
+
+[dependency-groups]
+dev = [
+    "demoparser2>=0.42.2",
+    "pandas>=3.1.2",
+    "pyarrow>=27.0.0",
+    "pytest>=8",
+    "pytest-xdist>=3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cs2da"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-n 4 --dist loadgroup"
+markers = ["demo: necesita demos reales en ./demos (se omite si no hay)"]
+
+[tool.ruff]
+line-length = 120

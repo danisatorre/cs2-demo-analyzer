@@ -1,0 +1,79 @@
+"""Contraste con demos reales: contadores del juego y marcador leído con otro parser."""
+
+from functools import lru_cache
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from cs2da.cli import compare
+from cs2da.metrics import duels, player_rounds, summarize, utility
+from cs2da.parser import DamagedDemoError, parse_demo
+from cs2da.parser.reader import file_hash, read_game_counters
+
+DEMOS = sorted((Path(__file__).parent.parent / "demos").glob("*.dem"))
+pytestmark = [pytest.mark.demo, pytest.mark.skipif(not DEMOS, reason="no hay demos en ./demos")]
+# Un grupo por demo: cada proceso de pytest-xdist lee la suya una sola vez.
+each_demo = pytest.mark.parametrize(
+    "path", [pytest.param(p, id=p.stem[-20:], marks=pytest.mark.xdist_group(p.stem)) for p in DEMOS]
+)
+parsed = lru_cache(maxsize=1)(parse_demo)
+
+
+@each_demo
+def test_scoreboard_matches_the_game(path):
+    difference = compare(parsed(path), read_game_counters(path))
+    assert difference.height == parsed(path).round_players["player_id"].n_unique()
+    for exact in ("kills", "assists", "headshots"):
+        assert difference[exact].to_list() == [0] * difference.height, exact
+    # El juego cuenta como muerte desconectarse en el tiempo de compra; nosotros no.
+    assert difference["deaths"].is_in([0, -1]).all()
+    assert difference["deaths"].sum() >= -1
+    # El juego suma decimales y la demo registra enteros: nunca damos de más y falta muy poco.
+    rounds = parsed(path).rounds.height
+    assert difference["damage"].is_between(-2 * rounds, 0).all()
+
+
+@each_demo
+def test_final_score_matches_an_independent_parser(path):
+    demoparser2 = pytest.importorskip("demoparser2")
+    match = parsed(path)
+    end = match.rounds["end_tick"].max()
+    ticks = demoparser2.DemoParser(str(path)).parse_ticks(["team_num", "team_rounds_total"], ticks=[end + 60])
+    official = {int(row.team_num): int(row.team_rounds_total) for row in ticks.itertuples()}
+    last = match.rounds.sort("round").row(-1, named=True)
+    ct, t = last["ct_team"], "B" if last["ct_team"] == "A" else "A"
+    assert (match.score[ct], match.score[t]) == (official[3], official[2])
+
+
+@each_demo
+def test_totals_are_consistent(path):
+    match = parsed(path)
+    rounds = player_rounds(match)
+    totals = summarize(rounds)
+    sides = summarize(rounds, by_side=True).group_by("player_id").agg(pl.col("kills", "deaths", "damage").sum())
+    both = totals.join(sides, on="player_id", suffix="_sides")
+    for column in ("kills", "deaths", "damage"):
+        assert (both[column] == both[f"{column}_sides"]).all()
+    assert rounds.group_by("round").agg(pl.col("opening_kill").sum())["opening_kill"].max() == 1
+    assert match.throws.height == utility(match).select(pl.selectors.ends_with("_thrown")).sum_horizontal().sum()
+    for player in totals["player_id"]:
+        assert duels(match, player)["won"].sum() == totals.filter(pl.col("player_id") == player)["kills"][0]
+
+
+@each_demo
+def test_original_is_untouched_and_positions_are_sampled(path):
+    match = parsed(path)
+    assert file_hash(path) == match.info.sha256
+    per_second = match.positions.unique("tick")["tick"].diff().drop_nulls().min()
+    assert match.info.tick_rate / per_second == 8
+    assert match.positions["player_id"].null_count() == 0
+
+
+@pytest.mark.xdist_group("damaged")
+def test_truncated_demo_is_reported(tmp_path):
+    path = tmp_path / "cortada.dem"
+    with DEMOS[0].open("rb") as source:
+        path.write_bytes(source.read(20_000_000))
+    with pytest.raises(DamagedDemoError, match="dañada, incompleta"):
+        parse_demo(path)
